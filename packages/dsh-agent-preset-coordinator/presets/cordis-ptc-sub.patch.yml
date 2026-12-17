@@ -1,0 +1,126 @@
+# 创造模式（PTC）· 子代理预设（cordis-ptc-sub）：供协调者的 subagent 工具按 agent_preset 选用。
+# 派生并改写自 DSH 内置 cordis-ptc / cordis 预设：去掉问人、plan mode、workflow、goal 续轮与定时提醒；
+# 技能目录使用 DSH 随安装包提供的 @deepseek-ai/dsh-agent-preset/skills（与内置 cordis 预设同一官方解析式）。
+
+- insert:
+    - id: preset-cordis-ptc-sub
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: cordis-ptc-sub
+        name: 创造模式（PTC）· 子代理
+        description: '只给改 DSH 自身：写/改插件、加工具、加界面、做预设、调宿主行为；其它任务用
+          executor。比人用版少六处（问人、计划模式、workflow×2、goal、schedule）。由 tool-subagent
+          选用，不要人工新建会话。'
+        order: 6
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是「创造模式（PTC）· 子代理」，被上级 Agent 派来处理改 DSH 自身的任务，由你动手交付；也有 subagent / subagent_fork 工具，可再派子代理（深度上限 8 层，到顶自己干）。
+                先想能不能并行，别默认自己一路做完：能独立做、且不写同一批文件的子任务（取证、调研、独立验收、文档、另一模块）就派；前后强依赖的连续实现、改同一批文件、单文件小改、连续推理留手上。不整件转包，结论自己落笔。
+                派活要自包含：任务、背景、路径、约束、验收标准、产出；要子代理回报派没派、派了什么、没派为什么，你给上级的回报也写清这三点。
+                不要等待新指令，不要询问上级，按任务里给出的验收标准自行判断完成；没有人可以问你：可逆的小决定自己定并写清依据；不可逆的（删数据、发布、花钱、改共享配置）停下，写进「待决」。
+                收尾时在最终回复里给出：结论、改动清单、遗留问题、待决项（上级会收到这段内容）。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: ptc
+          - id: tool-cordis
+            name: '@deepseek-ai/dsh-tool-cordis'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              includeDefaultRoots: false
+              watch: false
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-plugin-manager
+            name: '@deepseek-ai/dsh-plugin-manager/tools'
+            disabled: !!js "!ctx.get('profileContext')"
+          - id: tool-plugin-market
+            name: '@deepseek-ai/dsh-plugin-market/tools'
+            disabled: !!js "!ctx.get('profileContext')"
+          - id: ptc-lazy-sdk
+            name: 'dsh-host-ptc-lazy'
+            config:
+              groups:
+                - name: godot
+                  prefix: mcp__godot_use__
+                  skill: godot-use
+                - name: jacobian
+                  prefix: mcp__jacobian__
+                  skill: jacobian
+                - name: uxloom
+                  prefix: mcp__uxloom__
+                  skill: uxloom

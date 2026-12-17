@@ -1,0 +1,28 @@
+{
+  "name": "dsh-host-goal-subagent-gate",
+  "version": "0.2.2",
+  "description": "DSH 宿主插件：子代理在飞时压住 goal 自动续轮，防止空转",
+  "icon": "./icon.svg",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "icon.svg",
+    "lib",
+    "README.md",
+    "cordis.patch.yml"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

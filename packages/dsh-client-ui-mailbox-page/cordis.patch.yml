@@ -1,0 +1,5 @@
+# dsh-client-ui-mailbox-page 的 bundle patch（宿主 + Web 客户端半身）。
+
+- insert:
+    - id: mailbox-page
+      name: 'dsh-client-ui-mailbox-page'

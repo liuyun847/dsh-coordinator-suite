@@ -1,0 +1,10 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="mail-a" x1="7" y1="10" x2="29" y2="26" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#FCD34D"/><stop offset="1" stop-color="#F59E0B"/>
+  </linearGradient>
+</defs>
+<rect x="6.5" y="10" width="23" height="16" rx="3.2" fill="url(#mail-a)"/>
+<path d="M7.6 11.6L16.2 18.2C17.3 19 18.7 19 19.8 18.2L28.4 11.6" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="27.4" cy="9.4" r="3.4" fill="#EF4444" stroke="#FFFFFF" stroke-width="1.6"/>
+</svg>

@@ -1,0 +1,6 @@
+# dsh-host-goal-subagent-gate 的 bundle patch。
+# 可选配置：{ enabled: false } 临时停用；{ observeOnly: true } 只观察不拦截。
+
+- insert:
+    - id: goal-subagent-gate
+      name: 'dsh-host-goal-subagent-gate'

@@ -1,0 +1,9 @@
+# dsh-host-agent-preset-hide 的 bundle patch：隐藏内部子代理预设，不出现在人工选择列表。
+
+- insert:
+    - id: preset-hide
+      name: 'dsh-host-agent-preset-hide'
+      config:
+        hidden:
+          - executor
+          - cordis-ptc-sub

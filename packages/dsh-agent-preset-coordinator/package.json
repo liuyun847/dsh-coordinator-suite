@@ -1,0 +1,28 @@
+{
+  "name": "dsh-agent-preset-coordinator",
+  "version": "1.1.0",
+  "description": "DSH 组合包：项目协调者预设（coordinator）与配套的 executor、cordis-ptc-sub 子代理预设",
+  "icon": "./icon.svg",
+  "private": true,
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": [
+        "./presets/executor.patch.yml",
+        "./presets/cordis-ptc-sub.patch.yml",
+        "./presets/coordinator.patch.yml"
+      ]
+    }
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./coordinator-subagent-tool": "./lib/coordinator-subagent-tool.mjs"
+  },
+  "files": [
+    "icon.svg",
+    "lib",
+    "presets",
+    "skills",
+    "README.md"
+  ]
+}

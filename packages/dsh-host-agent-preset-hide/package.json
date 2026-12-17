@@ -1,0 +1,25 @@
+{
+  "name": "dsh-host-agent-preset-hide",
+  "version": "0.1.0",
+  "description": "DSH 宿主插件：把内部子代理预设从 agentPresets/list 花名册隐藏",
+  "icon": "./icon.svg",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "icon.svg",
+    "lib",
+    "README.md",
+    "cordis.patch.yml"
+  ]
+}

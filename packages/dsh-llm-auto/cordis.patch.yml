@@ -1,0 +1,12 @@
+# dsh-llm-auto 的 bundle patch：有序回退链；每条 provider 需在 DSH 的 llm-pi-ai 配置中有对应通道与凭据。
+# 未配置的通道会失败并自动回退到下一跳；deepseek-official 使用 DEEPSEEK_API_KEY。
+
+- insert:
+    - id: llm-auto
+      name: 'dsh-llm-auto'
+      config:
+        routes:
+          - { provider: commandcode, model: deepseek/deepseek-v4.1-flash }
+          - { provider: opencode-go, model: deepseek-v4.1-flash }
+          # keepThinking：思考内容逐条回传；breakToolLoop：历史缺少思考内容时把工具循环收尾。
+          - { provider: deepseek-official, model: deepseek-flash, keepThinking: true, breakToolLoop: true }

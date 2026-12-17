@@ -1,0 +1,28 @@
+{
+  "name": "dsh-host-taskboard",
+  "version": "0.1.0",
+  "description": "DSH 宿主插件：任务看板的会话投影、taskboard_upsert/taskboard_list 与指派工具、/api 写通道",
+  "icon": "./icon.svg",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "icon.svg",
+    "lib",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "license": "MIT"
+}

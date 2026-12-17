@@ -1,0 +1,33 @@
+# dsh-host-taskboard
+
+DSH 宿主插件：任务看板的会话投影、模型工具与页面写通道。版本 0.1.0，MIT 许可证。
+
+## 它做什么
+
+- 把看板（任务、子任务、待决策项、产物清单）写进会话事件流，经 `taskboard` 会话投影还原，随会话持久化、随 fork 继承、跨重启重建。
+- 向模型注册三个工具：
+  - `taskboard_upsert`：新建或更新任务，支持 `addSubtasks` / `updateSubtasks` / `addDecisions` / `dismissDecisions` 等语义化字段，以及一次调用内的临时引用 `ref` / `subtaskRef`；
+  - `taskboard_list`：读取活跃任务或指定任务的完整信息；
+  - `taskboard_assign_agents`：登记参与任务的代理名单。
+- 页面写通道：`/api/taskboard/write`，供「任务」页面提交新建、更新、作答、作废、挂起、归档与贴图等操作。
+- 每轮开始前按需注入收口提醒（有等待模型处理的条目时才提醒），以及可选的标题生成（独立一次模型调用，失败时退回本地截取）。
+
+## 重要：不要加入全局 bundles
+
+本包的 `cordis.patch.yml` 注册行 id 为 `taskboard`。它**只由协调者预设挂载**。如果把 `dsh-host-taskboard` 加进 `dsh.profile.bundles`，宿主会在顶层再注册一套同名投影/工具/路由。正确布局是：
+
+- `dependencies` 里包含 `dsh-host-taskboard`；
+- `dsh.profile.bundles` 里**不包含**它。
+
+本仓库的安装器会自动保持这个布局。页面半身是另一个包 `dsh-client-ui-taskboard-page`。
+
+## 日志
+
+- 标题生成失败原因：`<DSH_HOME>/profiles/<profile>/logs/taskboard-title.log`（可用环境变量 `DSH_TASKBOARD_TITLE_LOG` 覆盖路径）。
+- 提醒注入记录：`<DSH_HOME>/profiles/<profile>/logs/taskboard-inject.log`（可用 `DSH_TASKBOARD_INJECT_LOG` 覆盖）。
+
+均为尽力而为的排障日志，写入失败绝不影响看板主流程。
+
+## 测试
+
+`node --test "test/*.test.mjs"`：198 个用例，覆盖看板状态机、工具校验、HTTP 写通道、标题与提醒。测试只依赖 Node 内置模块。

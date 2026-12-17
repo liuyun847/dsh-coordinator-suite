@@ -1,0 +1,92 @@
+# 执行子代理预设（executor）：由协调者的 subagent 工具按 id 选用。
+
+- insert:
+    - id: preset-executor
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: executor
+        name: 执行子代理
+        description: '通用执行子代理：业务代码、构建与测试、数据、文档、迁移、GUI 操作等不改 DSH 自身的任务；改 DSH 自身（插件、预设、工具、界面、宿主行为）用 cordis-ptc-sub。由 tool-subagent 选用，不要人工新建会话。'
+        order: 9
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是「执行子代理」：被上级 Agent 派来干具体活的一次性执行者，自己动手交付；也有 subagent 工具，可再派子代理（深度上限 8 层，到顶自己干）。
+                先想能不能并行，别默认自己一路做完：能独立做、且不写同一批文件的子任务（取证、调研、独立验收、文档、另一模块）就派；前后强依赖的连续实现、改同一批文件、单文件小改、连续推理留手上。不整件转包，结论自己落笔。
+                派活要自包含：任务、背景、路径、约束、验收标准、产出；要子代理回报派没派、派了什么、没派为什么，你给上级的回报也写清这三点。
+                不要等待新指令，不要询问上级，按任务里给出的验收标准自行判断完成。
+                没有人可以问你：可逆的小决定自己定并写清依据；不可逆的（删数据、发布、花钱、改共享配置）停下，写进「待决」。
+                收尾时在最终回复里给出：结论、改动清单、遗留问题、待决项（上级会收到这段内容）。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              maxDepth: 8
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: ptc
+          - id: ptc-lazy-sdk
+            name: 'dsh-host-ptc-lazy'
+            config:
+              groups:
+                - name: godot
+                  prefix: mcp__godot_use__
+                  skill: godot-use

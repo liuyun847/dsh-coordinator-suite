@@ -1,0 +1,59 @@
+# 可选：给 dsh-llm-auto 默认回退链的前两跳（Command Code、OpenCode Go）补上 provider 定义。
+# 只有要使用这两家订阅通道时才需要；不配置时 auto 会跳过无法解析的跳并回退到 deepseek-official。
+# 凭据不写在本文件里：启动 DSH 前设置环境变量 CMD_API_KEY / OPENCODE_API_KEY。
+#
+# 用法一（不改 profile）：启动时叠加本文件，例如
+#   dsh --profile <名字> --patch ./examples/providers.optional.yml
+# 用法二：把下面的 providers 子项合并进 profile 的 cordis.patch.yml 里已有的 llm-pi-ai 行。
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      commandcode:
+        displayName: Command Code
+        apiKeyEnv: CMD_API_KEY
+        api: openai-completions
+        baseURL: https://api.commandcode.ai/provider/v1
+        compat:
+          supportsStore: false
+          supportsDeveloperRole: false
+          supportsReasoningEffort: true
+          maxTokensField: max_tokens
+        models:
+          - id: deepseek/deepseek-v4.1-flash
+            name: DeepSeek V4.1 Flash
+            contextWindow: 1000000
+            maxTokens: 384000
+            input: [text, image]
+            reasoningEfforts: { off: null, low: low, medium: medium, high: high, xhigh: xhigh, max: max }
+          - id: deepseek/deepseek-v4.1-flash-fast
+            name: DeepSeek V4.1 Flash Fast
+            contextWindow: 1000000
+            maxTokens: 384000
+            input: [text, image]
+            reasoningEfforts: { off: null, low: low, medium: medium, high: high, xhigh: xhigh, max: max }
+      opencode-go:
+        displayName: OpenCode Go
+        apiKeyEnv: OPENCODE_API_KEY
+        api: openai-completions
+        baseURL: https://opencode.ai/zen/go/v1
+        compat:
+          supportsStore: false
+          supportsDeveloperRole: false
+          supportsReasoningEffort: true
+          maxTokensField: max_tokens
+          requiresReasoningContentOnAssistantMessages: true
+          thinkingFormat: deepseek
+        maxRequestImageBytes: 2097152
+        models:
+          - id: deepseek-v4.1-flash
+            name: DeepSeek V4.1 Flash (OpenCode Go)
+            contextWindow: 884000
+            maxTokens: 384000
+            input: [text, image]
+          - id: deepseek-v4.1-flash-fast
+            name: DeepSeek V4.1 Flash Fast (OpenCode Go)
+            contextWindow: 1000000
+            maxTokens: 384000
+            input: [text, image]
+            reasoningEfforts: { off: null, low: low, high: high, max: max }

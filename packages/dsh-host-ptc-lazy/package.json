@@ -1,0 +1,32 @@
+{
+  "name": "dsh-host-ptc-lazy",
+  "version": "0.2.0",
+  "description": "DSH 宿主插件：PTC 工具签名按需注入，降低首请求 token",
+  "icon": "./icon.svg",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "icon.svg",
+    "lib",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": []
+    }
+  }
+}

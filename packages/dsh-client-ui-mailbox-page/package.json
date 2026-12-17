@@ -1,0 +1,49 @@
+{
+  "name": "dsh-client-ui-mailbox-page",
+  "version": "0.2.0",
+  "icon": "./icon.svg",
+  "private": true,
+  "description": "DSH Web 插件:会话视图第三页「信箱」——形态像邮件(串/消息),定位像询问型任务板(用户问、主会话答);宿主半身提供投影 + 五个工具(含仅主会话可用的问答归档 mailbox_create_thread 与指派代理名单 mailbox_assign_agents)+ 页面写通道 + 输入完整转发 + 未回复提醒;页面侧带未读提醒与零依赖 Markdown 渲染",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime"
+      ]
+    }
+  },
+  "files": [
+    "icon.svg",
+    "lib/index.js",
+    "lib/plugin.js",
+    "lib/mailbox.js",
+    "lib/projection.js",
+    "lib/title.js",
+    "lib/title-log.js",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "react": "^18.2.0",
+    "@deepseek-ai/cordis": "^4.0.1"
+  }
+}

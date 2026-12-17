@@ -1,0 +1,22 @@
+# 依赖与生成物
+node_modules/
+.pnpm-store/
+coverage/
+.cache/
+.tmp/
+
+# 本地环境与凭据：绝不提交
+.env
+.env.*
+*.pem
+*.key
+
+# 日志与安装器在 profile 里留下的备份（正常情况下不在仓库内，防御性忽略）
+*.log
+.dsh-suite-backup/
+
+# 操作系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

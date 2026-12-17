@@ -1,0 +1,23 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: 结构、导出与语法自检
+        run: node scripts/verify-tree.mjs
+      - name: 脱敏阻断扫描
+        run: node scripts/scan-sensitive.mjs
+      - name: 单元测试（缺 DSH 依赖的包会明确 SKIP）
+        run: node scripts/run-tests.mjs

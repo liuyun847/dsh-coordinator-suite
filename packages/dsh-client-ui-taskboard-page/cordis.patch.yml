@@ -1,0 +1,5 @@
+# dsh-client-ui-taskboard-page 的 bundle patch（纯 Web 客户端页面，数据来自 dsh-host-taskboard）。
+
+- insert:
+    - id: taskboard-page
+      name: 'dsh-client-ui-taskboard-page'

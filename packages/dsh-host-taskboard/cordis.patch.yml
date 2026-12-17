@@ -1,0 +1,7 @@
+# dsh-host-taskboard 的 bundle patch。
+# 注意：本包只由协调者预设（preset-coordinator）按包名挂载，不要加入 dsh.profile.bundles，
+# 否则会在顶层重复注册第二套 taskboard。
+
+- insert:
+    - id: taskboard
+      name: 'dsh-host-taskboard'
