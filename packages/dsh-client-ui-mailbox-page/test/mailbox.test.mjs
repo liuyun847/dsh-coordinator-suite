@@ -363,8 +363,11 @@ test('提醒正文:列串、说清出口、没有 due 时是空串(调用方据�
   const text = reminderText(due)
   assert.match(text, /未回复提醒/u)
   assert.match(text, /mailbox_reply/u)
+  assert.match(text, /mailbox_read/u)
   assert.match(text, /「甲」\[m-1-1\]/u)
   assert.match(text, /问甲/u)
+  assert.match(text, /串只能由用户在页面上标为已结/u)
+  assert.equal(text.includes('这不是定时催办'), false, '提醒只给状态与出口,不再重讲催办机制')
 })
 
 test('formatTime 对非法时间戳给空串(页面/工具都不用自己判)', () => {

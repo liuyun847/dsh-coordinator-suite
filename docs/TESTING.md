@@ -10,10 +10,10 @@ node scripts/run-tests.mjs
 
 `run-tests.mjs` 使用隔离的临时 `DSH_HOME`，不会向真实用户目录写日志。它先探测各包的测试能否在本机解析到外部依赖：
 
-- 六个只依赖 Node 内置模块或本地 mock 的测试套件会直接运行：
-  `dsh-host-taskboard`（198 个用例）、`dsh-client-ui-mailbox-page`（297）、`dsh-client-ui-taskboard-page`（112）、`dsh-host-goal-subagent-gate`（55）、`dsh-host-ptc-lazy`（18）、`dsh-host-agent-preset-hide`（8），合计 688 个。
-- 另先运行 `scripts/*.test.mjs`：扫描器自测用运行时拼出的旧内部标识样例（个人项目名、fs 系代理名、个人模型名、旧个人 provider 名、真实会话 UUID、旧内部文档名等）证明会被阻断且合成占位被放行；安装器护栏自测验证无参、仅继承 `DSH_PROFILE=desktop`、显式 `desktop` 目标都被拒绝且临时目录零写入，显式 `--profile <名字> --dry-run` 不创建 profile。脚本自测为扫描器 25 例 + 安装器护栏 6 例（合计 31），不计入 688 个包用例。
-- `dsh-llm-auto` 需要 DSH 安装包内的 `@deepseek-ai/cordis`、`@deepseek-ai/dsh-llm`、`@deepseek-ai/schemastery`、`@deepseek-ai/dsh-storage-domain` 与它们的传递依赖（以及 `zod`、`yaml` 等）。没有这些依赖时脚本会明确打印 SKIP，不会假装通过。
+- 七个只依赖 Node 内置模块或本地 mock 的测试套件会直接运行：
+  `dsh-agent-preset-coordinator`（5 个用例）、`dsh-host-taskboard`（198）、`dsh-client-ui-mailbox-page`（298）、`dsh-client-ui-taskboard-page`（112）、`dsh-host-goal-subagent-gate`（55）、`dsh-host-agent-preset-hide`（8）、`dsh-host-ptc-lazy`（18），合计 694 个。
+- 另先运行 `scripts/*.test.mjs`：扫描器自测用运行时拼出的旧内部标识样例（个人项目名、fs 系代理名、个人模型名、旧个人 provider 名、真实会话 UUID、旧内部文档名等）证明会被阻断且合成占位被放行；安装器护栏自测验证无参、仅继承 `DSH_PROFILE=desktop`、显式 `desktop` 目标都被拒绝且临时目录零写入，显式 `--profile <名字> --dry-run` 不创建 profile。脚本自测为扫描器 25 例 + 安装器护栏 6 例（合计 31），不计入 694 个包用例；根 `run-tests.mjs` 共运行 725 个用例（694 个包用例 + 31 个脚本自测）。
+- `dsh-llm-auto` 需要 DSH 安装包内的 `@deepseek-ai/cordis`、`@deepseek-ai/dsh-llm`、`@deepseek-ai/schemastery`、`@deepseek-ai/dsh-storage-domain` 与它们的传递依赖（以及 `zod`、`yaml` 等）。没有这些依赖时脚本会明确打印 SKIP，不会假装通过。这 390 个用例不计入上面的 694 个，也不在根脚本的 725 个内，需要单独准备运行时依赖后独立运行（见下节）。
 
 ## 运行 dsh-llm-auto 的 390 个用例
 

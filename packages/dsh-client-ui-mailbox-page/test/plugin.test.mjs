@@ -285,6 +285,74 @@ test('工具 schema:reply 需要 threadId + text,list 三个可选参数、read 
   }
 })
 
+test('工具文案精简后仍保留调用契约:二选一 / 上限 / 归档不算待回复 / 指派后果与只读核对', async () => {
+  const harness = createHarness()
+  await harness.settle()
+  const list = harness.findTool(TOOL_LIST)
+  const read = harness.findTool(TOOL_READ)
+  const reply = harness.findTool(TOOL_REPLY)
+  const create = harness.findTool(TOOL_CREATE)
+  const assign = harness.findTool(TOOL_ASSIGN)
+  // 主描述讲用途与后果;检索 / 上限等规则落在各自参数 description 里
+  assert.match(list.description, /每串一行摘要/u)
+  assert.match(list.description, /threadId/u)
+  assert.match(list.description, /待回复/u)
+  assert.match(list.description, /指派代理/u)
+  assert.match(list.parameters.properties.query.description, /全部/u)
+  assert.match(list.parameters.properties.query.description, /首行/u)
+  assert.match(list.parameters.properties.limit.description, /默认 20,上限 40/u)
+  assert.match(read.description, /不截断/u)
+  assert.match(read.parameters.properties.threadId.description, /mailbox_list/u)
+  assert.match(read.parameters.properties.threadId.description, /不要自己造/u)
+  assert.match(reply.description, /已结/u)
+  assert.match(reply.description, /解绑/u)
+  assert.match(reply.parameters.properties.threadId.description, /mailbox_list \/ mailbox_read/u)
+  assert.match(reply.parameters.properties.text.description, /20000/u)
+  assert.match(create.description, /仅主会话/u)
+  assert.match(create.description, /不要用它提问/u)
+  assert.match(create.description, /初始已读/u)
+  assert.match(create.description, /不算待回复/u)
+  assert.match(create.description, /不触发未回复提醒/u)
+  assert.match(create.description, /同内容重复调用返回已有串/u)
+  for (const key of ['threadId', 'title', 'messageCount', 'link', 'thread']) assert.equal(create.description.includes(key), true, '归档返回字段 ' + key)
+  const p = create.parameters.properties
+  assert.match(p.items.description, /二选一/u)
+  assert.match(p.items.description, /1–30 对/u)
+  assert.match(p.items.description, /保留换行 \/ Markdown/u)
+  assert.match(p.items.items.properties.user_text.description, /勿加前缀或改写/u)
+  assert.match(p.items.items.properties.reply_text.description, /不要编造/u)
+  assert.match(p.messages.description, /二选一/u)
+  assert.match(p.messages.description, /user→assistant/u)
+  assert.match(p.messages.description, /2–60 条/u)
+  assert.match(p.title.description, /≤120 字符/u)
+  assert.match(p.at.description, /毫秒时间戳/u)
+  assert.match(p.at.description, /省略 = 当前时间/u)
+  assert.match(assign.description, /仅主会话/u)
+  assert.match(assign.description, /不回复/u)
+  assert.match(assign.description, /running/u)
+  assert.match(assign.description, /恢复提醒/u)
+  assert.match(assign.description, /取并集/u)
+  assert.match(assign.description, /同一代理同一时刻/u)
+  assert.match(assign.description, /及时解绑/u)
+  assert.match(assign.description, /局限/u)
+  assert.match(assign.description, /\[\] 清空/u)
+  assert.match(assign.parameters.properties.agents.description, /list_agents/u)
+  assert.match(assign.parameters.properties.agents.description, /最多 16 个/u)
+  assert.match(assign.parameters.properties.mode.description, /set\(默认/u)
+  // 反膨胀护栏:五工具主描述 + 参数 description 的总字符数(精简前 3184)不得回升到预算外
+  let total = 0
+  for (const tool of [list, read, reply, create, assign]) {
+    total += tool.description.length
+    const walk = (schema) => {
+      if (schema === null || typeof schema !== 'object') return
+      if (typeof schema.description === 'string') total += schema.description.length
+      for (const sub of Object.values(schema.properties ?? {})) walk(sub)
+      if (schema.items) walk(schema.items)
+    }
+    walk(tool.parameters)
+  }
+  assert.equal(total <= 2300, true, '工具文案总字符数 ' + total + ' 应在精简后的预算内(原 3184)')
+})
 // ── 工具行为 ──────────────────────────────────────────────────────────────
 
 test('mailbox_list:空信箱给一句人话,不报错', async () => {
@@ -1090,9 +1158,13 @@ test('第三十轮·工具:mailbox_assign_agents 默认 set / add / remove / 清
   assert.deepEqual(assign.parameters.properties.mode.enum, ['set', 'add', 'remove'])
   assert.equal(assign.parameters.additionalProperties, false)
   assert.equal(typeof assign.output.schema, 'object')
-  for (const pattern of [/send_message/u, /续跑/u, /同一代理同一时刻/u, /解绑/u, /忘了绑定/u, /忘了解绑/u, /多个条目/u, /只对主会话开放/u, /不回复/u]) {
+  for (const pattern of [/仅主会话/u, /只登记归属/u, /不回复/u, /不唤醒或中断/u, /不改串状态/u, /running/u, /恢复提醒/u, /取并集/u, /send_message/u, /续跑/u, /同一代理同一时刻/u, /及时解绑/u, /忘了绑定/u, /忘了解绑/u, /多条串/u, /set\(默认/u, /\[\] 清空/u, /add\(追加\)/u, /remove\(移除\)/u, /回执给更新后的完整名单/u, /只读核对/u]) {
     assert.match(assign.description, pattern)
   }
+  for (const pattern of [/list_agents/u, /原样小写名/u, /Session id/u, /不含 lead/u, /最多 16 个/u, /≤64 字符/u, /\[\] = 清空/u]) {
+    assert.match(assign.parameters.properties.agents.description, pattern)
+  }
+  assert.match(assign.parameters.properties.mode.description, /set\(默认,整体替换\)/u)
   const beforeState = harness.stateOf(session)
   // ① 默认 set:整体替换;去重保序、trim;只改名单,不动 updatedAt / 消息 / 待回复态
   const first = await assign.execute({ threadId: ' m-1-1111 ', agents: [' helper-1 ', 'helper-2', 'helper-1'] }, { agent: { session } })

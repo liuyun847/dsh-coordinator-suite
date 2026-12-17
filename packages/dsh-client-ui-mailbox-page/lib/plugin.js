@@ -1227,19 +1227,15 @@ export function createMailbox(deps) {
 
   const listTool = {
     name: TOOL_LIST,
-    description: '读当前会话的「信箱」页(会话视图第三个页签,形态像邮件:一串串问答)。'
-      + '默认只给未结(open)的串,按最后消息时间从新到旧;每条一行摘要,省上下文。'
-      + '搜索:query 按空格分词,**全部**词元都要命中(标题或主题或任一条消息,大小写无关),命中消息的首行会进摘要。'
-      + 'status:open(默认)/ closed / all;limit 默认 ' + DEFAULT_LIST_LIMIT + ',上限 ' + MAX_LIST_LIMIT + '。'
-      + '行尾的 [m-…] 就是 mailbox_read / mailbox_reply 要填的 threadId。'
-      + '「待回复」= 串还开着且用户最后一条消息之后你还没回 —— 这种串会让你在停下时收到未回复提醒。'
-      + '行尾出现「指派代理:…」= 主会话为这条串登记的在跑归属(mailbox_assign_agents);它与旧 label 关联取并集,不影响待回复状态。'
-      + '什么时候调:收到「信箱」转发、要核对还有哪些串没回、或要拿 threadId 时;不要每轮调。',
+    description: '读当前会话「信箱」页的串(每串一行摘要,默认只列未结、从新到旧)。'
+      + '行尾 [m-…] 是 mailbox_read / mailbox_reply 的 threadId;「待回复」= 用户最后发言后你还没回(停下会被催);'
+      + '「指派代理:…」= mailbox_assign_agents 登记的归属(与旧 label 取并集,不影响待回复状态)。'
+      + '收到信箱转发、要核对未回串或取 threadId 时调,不必每轮调。',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        query: { type: 'string', description: '可选:搜索词,按空格分词,全部命中才算(标题 / 主题 + 全部消息)。' },
+        query: { type: 'string', description: '可选:搜索词,空格分词、**全部**词元命中(标题/主题+全部消息,不分大小写);命中消息首行进摘要。' },
         status: { type: 'string', enum: LIST_SCOPES, description: '可选:open 只看未结(默认)/ closed 只看已结 / all 全部。' },
         limit: { type: 'integer', description: '可选:最多列几条,默认 ' + DEFAULT_LIST_LIMIT + ',上限 ' + MAX_LIST_LIMIT + '。' },
       },
@@ -1289,15 +1285,13 @@ export function createMailbox(deps) {
 
   const readTool = {
     name: TOOL_READ,
-    description: '读信箱里某一条串的**全部消息**(正文完整,不做截断)。'
-      + '什么时候调:收到信箱转发但需要看上下文、或要确认用户前几轮说过什么。'
-      + '返回每条的序号 [i/N]、作者(用户 / 模型)、时间与正文;带图的会列出图片张数与尺寸。'
-      + 'threadId 来自 mailbox_list 的行尾 [m-…],不要自己造。',
+    description: '读信箱某条串的全部消息(正文完整、不截断):逐条给出序号 [i/N]、作者、时间、正文,带图的列出张数与尺寸。'
+      + '收到信箱转发但要看上下文、或要确认用户前几轮说过什么时调。',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        threadId: { type: 'string', description: '串 id(必填),形如 m-1-9027。' },
+        threadId: { type: 'string', description: '串 id(必填),形如 m-1-9027;来自 mailbox_list 行尾,不要自己造。' },
       },
       required: ['threadId'],
     },
@@ -1342,19 +1336,15 @@ export function createMailbox(deps) {
 
   const replyTool = {
     name: TOOL_REPLY,
-    description: '往信箱里指定的串追加一条**你的回复**(页面「信箱」页签里能看到)。'
-      + '回复只进信箱,不会出现在对话正文里;用户看信箱时按串阅读。'
-      + 'threadId 必须是 mailbox_list / mailbox_read 里出现过的 id(不要自己造);已结(closed)的串不能回复。'
-      + '什么时候调:用户发到信箱里的问题/讨论要你答,或未回复提醒点名了某个串时。'
-      + '一次调用只回一条串;要回多个串就调多次。回复正文上限 ' + MAX_MESSAGE_CHARS + ' 字符。'
-      + '别把回复再写进对话正文 —— 用户要的是串里的答案。'
-      + '若这条串曾用 mailbox_assign_agents 登记过指派代理:回复完(或改派后)及时用 mode:"remove" 摘掉自己 / 用 mode:"set" 整体替换;解绑后若串仍待回复且你停下,会照常恢复提醒。',
+    description: '往信箱里指定的串追加一条你的回复(只在「信箱」页签按串显示,不进对话正文;别在对话正文里重复写)。'
+      + '用户发到信箱的问题/讨论要你答,或未回复提醒点名某个串时调;已结(closed)的串不能回复。'
+      + '若这条串登记过指派代理,回复完或改派后及时用 mailbox_assign_agents 解绑。',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        threadId: { type: 'string', description: '串 id(必填),形如 m-1-9027,来自 mailbox_list / mailbox_read。' },
-        text: { type: 'string', description: '回复正文(必填,最多 ' + MAX_MESSAGE_CHARS + ' 字符)。支持换行与 Markdown。' },
+        threadId: { type: 'string', description: '串 id(必填),形如 m-1-9027;来自 mailbox_list / mailbox_read,不要自己造。' },
+        text: { type: 'string', description: '回复正文(必填,最多 ' + MAX_MESSAGE_CHARS + ' 字符),支持换行与 Markdown。' },
       },
       required: ['threadId', 'text'],
     },
@@ -1396,7 +1386,7 @@ export function createMailbox(deps) {
       const index = result.thread.messages.length
       const lines = [
         '已回复到串「' + view.subject + '」[' + view.id + '](这是第 ' + index + ' 条消息,串里共 ' + view.messageCount + ' 条)。',
-        '回复只进信箱,页面「信箱」页签里能看到;对话正文不需要再重复一遍。',
+        '回复只进信箱,不必在对话正文里重复。',
       ]
       if (result.thread.status === 'open' && isUnreplied(result.thread) === false) {
         lines.push('这个串现在不欠回复了(最后一条消息是你写的)。')
@@ -1416,11 +1406,11 @@ export function createMailbox(deps) {
    */
   const createTool = {
     name: TOOL_CREATE,
-    description: '把主会话里已经答完的一轮或多轮「用户输入 + 你的回复」原样归档成信箱的一条新串(用户能在信箱页签打开、阅读、继续回复)。'
-      + '只在用户要求把主会话问答留档/转到信箱,或确有必要留存已完成的回复时调用;不要用它向用户提问、催回复,也不要把未回答或现编的内容归档。'
-      + '仅主会话可调用(子代理会被拒)。items 与 messages 二选一:items 每项 {user_text, reply_text};messages 按 user→assistant 严格交替、以 assistant 结尾(多轮 U1,A1,U2,A2)。'
-      + '正文保留换行 / Markdown,每条上限 ' + MAX_MESSAGE_CHARS + ' 字符,最多 ' + MAX_ARCHIVE_ITEMS + ' 轮。title 省略则从首条用户输入自动生成短标题;at 省略用当前时间。'
-      + '同内容重复调用返回已有串、不重复建。新串标「主会话归档」,末条是回复,不算待回复、不触发未回复提醒。返回 threadId、title、messageCount、createdAt/updatedAt、link 与 thread。',
+    description: '把主会话里已经答完的问答原样归档成信箱新串(可在信箱页签查看、继续回复)。'
+      + '仅主会话可调(子代理会被拒);只在用户要求把主会话问答留档/转信箱,或确需留存已答内容时用;不要用它提问、催回复,也不要归档未回答或现编的内容。'
+      + 'items 与 messages 二选一(格式、正文与上限见参数)。同内容重复调用返回已有串、不重复建。'
+      + '新串标「主会话归档」、初始已读,末条是回复,不算待回复、不触发未回复提醒。'
+      + '返回 threadId、title、messageCount、createdAt/updatedAt、link 与 thread。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1429,13 +1419,13 @@ export function createMailbox(deps) {
           type: 'array',
           minItems: 1,
           maxItems: MAX_ARCHIVE_ITEMS,
-          description: '问答对数组(与 messages 二选一,不要同时给)。每项一对「用户输入 + 对应回复」,多项按对话时间顺序排;最多 ' + MAX_ARCHIVE_ITEMS + ' 对。',
+          description: '与 messages 二选一(不要同时给)。每项一对「用户输入 + 对应回复」,原文保留换行 / Markdown,按对话时间顺序排;1–' + MAX_ARCHIVE_ITEMS + ' 对。',
           items: {
             type: 'object',
             additionalProperties: false,
             properties: {
-              user_text: { type: 'string', description: '用户在主会话里说的原文(role=user,界面显示为「用户 / 我」)。必填非空,≤' + MAX_MESSAGE_CHARS + ' 字符;勿加「用户:」前缀或改写。' },
-              reply_text: { type: 'string', description: '主会话对这条用户输入的真实回复原文(role=model,界面显示为「主会话」)。必填非空,≤' + MAX_MESSAGE_CHARS + ' 字符;不要为凑对被拒而现编。' },
+              user_text: { type: 'string', description: '用户在主会话里的原话(必填非空,≤' + MAX_MESSAGE_CHARS + ' 字符);勿加前缀或改写。' },
+              reply_text: { type: 'string', description: '主会话的真实回复原文(必填非空,≤' + MAX_MESSAGE_CHARS + ' 字符);不要编造。' },
             },
             required: ['user_text', 'reply_text'],
           },
@@ -1444,19 +1434,19 @@ export function createMailbox(deps) {
           type: 'array',
           minItems: 2,
           maxItems: MAX_MESSAGES,
-          description: '按顺序排列的消息数组(与 items 二选一,不要同时给)。role 只能是 user / assistant,必须 user→assistant 严格交替,以 user 开头、assistant 结尾;2–' + MAX_MESSAGES + ' 条(最多 ' + MAX_ARCHIVE_ITEMS + ' 轮)。',
+          description: '与 items 二选一(不要同时给)。role 只能是 user / assistant,必须 user→assistant 严格交替(以 user 开头、assistant 结尾);2–' + MAX_MESSAGES + ' 条(最多 ' + MAX_ARCHIVE_ITEMS + ' 轮)。',
           items: {
             type: 'object',
             additionalProperties: false,
             properties: {
               role: { type: 'string', enum: ['user', 'assistant'], description: 'user = 用户原话;assistant = 主会话回复。' },
-              text: { type: 'string', description: '该条原文,非空,≤' + MAX_MESSAGE_CHARS + ' 字符;保留换行与 Markdown。' },
+              text: { type: 'string', description: '该条原文(必填非空,≤' + MAX_MESSAGE_CHARS + ' 字符);保留换行与 Markdown。' },
             },
             required: ['role', 'text'],
           },
         },
-        title: { type: 'string', maxLength: 120, description: '可选:新串标题(相当于手填主题,≤120 字符)。给了就不再自动生成短标题;省略则按现有机制用独立模型调用从首条用户输入生成短标题,失败时用首行兜底。' },
-        at: { type: 'integer', description: '可选:归档时间(正整数毫秒时间戳);整条归档串的创建 / 消息 / 更新时间都用它。省略 = 服务端当前时间。只在明确要保留原对话时间时传。' },
+        title: { type: 'string', maxLength: 120, description: '可选:新串标题(≤120 字符)。给了就用它且不再自动生成短标题;省略则从首条用户输入自动生成,失败时用首行兜底。' },
+        at: { type: 'integer', description: '可选:归档时间(正整数毫秒时间戳),整串创建/消息/更新时间都用它;省略 = 当前时间。只在要保留原对话时间时传。' },
       },
       required: [],
     },
@@ -1576,21 +1566,18 @@ export function createMailbox(deps) {
    */
   const assignTool = {
     name: TOOL_ASSIGN,
-    description: '给信箱里的某条串保存「指派代理」名单(随串记录持久保存,重启 / 投影重建后仍在)。'
-      + '提醒判定:名单里任一代理当前在 running(名字与 list_agents 里显示的完全相同),该串就算有人在做,不会被未回复提醒催;代理停下后若串仍待回复(open 且最后一条是用户写的),恢复提醒。'
-      + '它与 subagent 调用里传 mailboxThreadId 写进 label 的旧关联取并集,不替换旧逻辑;主会话归档串本来不欠回复,名单只在之后变待回复时起作用。'
-      + '怎么用:①启动或续跑任何子代理去做某条串之前(包括用 send_message 唤醒老代理、或让旧代理改做新串),先调用本工具把它指派到对应串;②同一代理同一时刻只应指派给正在做的那件事;③代理回复完成、被改派或不再需要它压住提醒时,及时解绑 —— 整体换人 / 清空用默认 mode:"set" + agents(清空传 []),只追加用 mode:"add",只摘掉某个代理用 mode:"remove"。'
-      + '这是显式登记:忘了绑定仍会被照常催;忘了解绑会在该代理再次 running 时错误压住串;一个代理同时留在多个条目的名单里且 running 时这些条目都会被压住(分不清它此刻在做哪件),所以换串务必先从旧串摘掉。'
-      + '只登记归属:不发消息、不回复、不唤醒或中断任何代理,也不改串的已结 / 待回复状态。只对主会话开放,子代理不能调用。'
-      + '名字照抄 list_agents 里显示的原样小写名(如 helper-1;嵌套写 a/b;历史上无名的代理显示的是 Session id),不要填 lead、不要自己造别名;最多 ' + MAX_ASSIGNED_AGENTS + ' 个,每个 ≤' + MAX_ASSIGNED_AGENT_NAME_CHARS + ' 字符。'
-      + '参数:{threadId:串 id(必填,形如 m-1-9027,来自 mailbox_list / mailbox_read), agents:[代理名…], mode?: "set"(默认,整体替换;[] 清空)| "add"(追加)| "remove"(移除)}。回执给更新后的完整名单。',
+    description: '给信箱某条串保存「指派代理」名单(仅主会话;只登记归属,不发消息、不回复、不唤醒或中断代理,不改串状态)。'
+      + '名单里任一代理 running 时,该串不催未回复提醒;代理停下后若仍待回复则恢复提醒。与旧 [mailbox=…] label 关联取并集;主会话归档串本来不欠回复,之后变待回复才生效。'
+      + '启动或续跑子代理去做某条串前(含 send_message 唤起老代理改做新串)先登记;完成、改派或不再需要它压住提醒时及时解绑;同一代理同一时刻只指派给正在做的事。'
+      + '局限:忘了绑定仍照常催;忘了解绑或同一代理同时挂在多条串时,该代理再次 running 会让这些串都被错误压住,换串先从旧串摘掉。'
+      + '参数:threadId、agents 必填;mode 可选 set(默认,整体替换;[] 清空)/ add(追加)/ remove(移除)。回执给更新后的完整名单;可用 mailbox_list / mailbox_read 只读核对。',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         threadId: { type: 'string', description: '串 id(必填),形如 m-1-9027,来自 mailbox_list / mailbox_read。' },
-        agents: { type: 'array', items: { type: 'string' }, description: '代理名列表(照抄 list_agents 里显示的名字,如 helper-1 或 a/b;历史上无名的填 Session id)。set: 目标名单,[] = 清空;add: 要追加的名字;remove: 要移除的名字。最多 ' + MAX_ASSIGNED_AGENTS + ' 个,每个 ≤' + MAX_ASSIGNED_AGENT_NAME_CHARS + ' 字符;不含 lead。' },
-        mode: { type: 'string', enum: AGENT_ASSIGN_MODES, description: '可选:set(默认)= 整体替换为 agents;add = 在当前名单上追加;remove = 从名单移除。' },
+        agents: { type: 'array', items: { type: 'string' }, description: '照抄 list_agents 里显示的原样小写名(如 helper-1 或 a/b;历史无名代理填 Session id),不含 lead、不要自造别名;最多 ' + MAX_ASSIGNED_AGENTS + ' 个、每个 ≤' + MAX_ASSIGNED_AGENT_NAME_CHARS + ' 字符。set: 目标名单,[] = 清空;add/remove: 要追加/移除的名字。' },
+        mode: { type: 'string', enum: AGENT_ASSIGN_MODES, description: '可选:set(默认,整体替换)/ add(追加)/ remove(移除)。' },
       },
       required: ['threadId', 'agents'],
     },
@@ -1626,13 +1613,13 @@ export function createMailbox(deps) {
       const listText = result.assignedAgents.length > 0 ? result.assignedAgents.join(', ') : '(空)'
       const lines = []
       if (result.action === 'unchanged') lines.push('信箱串「' + title + '」[' + thread.id + '] 的指派代理名单没有变化:' + listText + '。')
-      else if (result.assignedAgents.length === 0) lines.push('已清空信箱串「' + title + '」[' + thread.id + '] 的指派代理名单;该串不再因指派名单被压住未回复提醒(旧 label 关联照旧生效)。')
+      else if (result.assignedAgents.length === 0) lines.push('已清空信箱串「' + title + '」[' + thread.id + '] 的指派代理名单;该串不再因名单被压住提醒(旧 label 关联照旧生效)。')
       else lines.push('已更新信箱串「' + title + '」[' + thread.id + '] 的指派代理名单:' + listText + '。')
-      lines.push('名单里任一代理在 running 时该串不催回复;代理停下后若串仍待回复(open 且最后一条是用户写的),恢复提醒。')
-      if (result.assignedAgents.length > 0 && isUnreplied(thread) !== true) {
-        lines.push('注意:该串当前不欠回复(已结或最后一条不是用户消息),不会触发未回复提醒;名单照常保存,之后待回复时生效。')
+      if (result.assignedAgents.length > 0) {
+        lines.push('任一代理 running 时该串不催回复;停下后若仍待回复则恢复提醒。')
+        if (isUnreplied(thread) !== true) lines.push('该串当前不欠回复,名单照常保存,之后待回复时生效。')
+        lines.push('代理回复完成或改派后请及时解绑(remove / set);同一代理同一时刻只指派给正在做的事。')
       }
-      if (result.assignedAgents.length > 0) lines.push('代理回复完成 / 改派后请及时解绑(mode:"remove" 或 mode:"set" 整体替换);同一代理同一时刻只应指派给正在做的这件事。')
       return { summary: lines.join('\n'), action: result.action, threadId: thread.id, assignedAgents: [...result.assignedAgents] }
     },
   }

@@ -146,9 +146,9 @@ node scripts/scan-sensitive.mjs # 脱敏阻断项扫描（本机路径、用户�
 node scripts/run-tests.mjs      # 能直接运行的包单测；缺少 DSH 运行时依赖的包会明确 SKIP
 ```
 
-- 六个不依赖宿主包的测试套件（任务板、信箱、任务看板页、PTC 懒加载、goal 闸门、预设隐藏）可直接运行；合计 688 个用例。
-- `dsh-llm-auto` 的 390 个用例需要 DSH 安装包里的 `@deepseek-ai/cordis`、`@deepseek-ai/dsh-llm`、`@deepseek-ai/schemastery`、`@deepseek-ai/dsh-storage-domain` 等运行时依赖。仓库本身不提交这些依赖；安装 DSH 后如何运行见 [docs/TESTING.md](docs/TESTING.md)。
-- `node scripts/run-tests.mjs` 还会运行扫描器自测与安装器护栏自测（见 [docs/TESTING.md](docs/TESTING.md)）：用旧内部标识样例证明会被阻断，并验证无参/desktop 目标不会落盘。
+- 七个只依赖 Node 内置模块或本地 mock 的测试套件（协调者预设、任务板、信箱、任务看板页、PTC 懒加载、goal 闸门、预设隐藏）可直接运行；合计 694 个用例（coordinator 5、mailbox 298、taskboard 198、taskboard-page 112、goal-gate 55、preset-hide 8、ptc-lazy 18）。
+- `dsh-llm-auto` 的 390 个用例需要 DSH 安装包里的 `@deepseek-ai/cordis`、`@deepseek-ai/dsh-llm`、`@deepseek-ai/schemastery`、`@deepseek-ai/dsh-storage-domain` 等运行时依赖，需另备环境独立运行，不计入上述 694 个，也不在根脚本的 725 个内。仓库本身不提交这些依赖；安装 DSH 后如何运行见 [docs/TESTING.md](docs/TESTING.md)。
+- `node scripts/run-tests.mjs` 还会先运行扫描器自测（25 个）与安装器护栏自测（6 个），合计 31 个；加上七个包的 694 个，根脚本共运行 725 个用例（见 [docs/TESTING.md](docs/TESTING.md)）：用旧内部标识样例证明会被阻断，并验证无参/desktop 目标不会落盘。
 - 面向公开仓库的 CI 配置在 [.github/workflows/check.yml](.github/workflows/check.yml)，执行结构校验、脱敏扫描、自测与可直接运行的包测试。
 
 ## 常见问题

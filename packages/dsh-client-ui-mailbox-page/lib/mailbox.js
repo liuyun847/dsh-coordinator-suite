@@ -1629,8 +1629,8 @@ export function reviewNow(board) {
 /**
  * 未回复提醒的正文(独立推给主会话;与"用户输入转发"那一路分开)。
  *
- * 写作原则(抄任务板收口提醒):①说清这是**停工提醒**、不是定时催办;②写清唯一的出口
- * (mailbox_reply)与怎么取全串;③逐条列串(最多 MAX_REMINDER_ENTRIES 条,其余报总数)。
+ * 写作原则:只给状态与出口 —— ①点明这是停工提醒与待回复串数;②直接指向 mailbox_reply 出口
+ * (参数细节交给工具 schema,不在提醒里重抄整段规则);③逐条列串(最多 MAX_REMINDER_ENTRIES 条,其余报总数)。
  *
  * @param {Array<object>} due reviewNow 的 due。
  * @returns {string} 多行文本;due 为空时返回空串(调用方据此不推)。
@@ -1638,12 +1638,10 @@ export function reviewNow(board) {
 export function reminderText(due) {
   const list = Array.isArray(due) ? due : []
   if (list.length === 0) return ''
-  const lines = ['[信箱 · 未回复提醒] 你这一轮已经结束,但信箱里还有 ' + list.length
+  const lines = ['[信箱 · 未回复提醒] 你这一轮已经结束,信箱里还有 ' + list.length
     + ' 个串等你回复(用户最后一条消息之后你还没回)。',
-  '这不是定时催办:只要这些串还没被你回复、也没被用户标为已结,主会话又停下来,这条提醒就会再推一条 —— '
-    + '所以别干耗,现在就回。',
-  '怎么收口:mailbox_reply({"threadId":"串 id","text":"回复正文"}) 把回复追加到指定串(回复只进信箱,不占对话正文);'
-    + '要读全串用 mailbox_read({"threadId":"串 id"})。串只能由用户在页面上标为已结,你不能 —— 把话答清楚就是你的出口。',
+  '现在就回:用 mailbox_reply 回复对应串(threadId 填条目里的 [m-…];回复只进信箱、不占对话正文),要读全串用 mailbox_read。'
+    + '串只能由用户在页面上标为已结,你不能。',
   '等回复的串(从新到旧):']
   const shown = Math.min(list.length, MAX_REMINDER_ENTRIES)
   for (let index = 0; index < shown; index += 1) {

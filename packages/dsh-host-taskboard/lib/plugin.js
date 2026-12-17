@@ -334,9 +334,9 @@ const SUSPEND_PARAM_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    kind: { type: 'string', enum: SUSPEND_KINDS, description: 'decision = 等用户拍板的那条待决策项;infeasible = 做不下去的原因。' },
-    decisionId: { type: 'string', description: 'kind = decision 时必填:本任务里还没答的那条待决策项的 id。' },
-    reason: { type: 'string', description: 'kind = infeasible 时必填:为什么做不下去,例「依赖的上游功能未发布」。' },
+    kind: { type: 'string', enum: SUSPEND_KINDS, description: 'decision=待决策项;infeasible=不可行原因。' },
+    decisionId: { type: 'string', description: 'decision 时必填:未答待决策项 id。' },
+    reason: { type: 'string', description: 'infeasible 时必填:不可行原因。' },
   },
   required: ['kind'],
 }
@@ -351,12 +351,12 @@ const ARTIFACTS_PARAM_SCHEMA = {
     type: 'object',
     additionalProperties: false,
     properties: {
-      path: { type: 'string', description: '文件路径(绝对路径或仓库内相对路径),≤' + MAX_ARTIFACT_PATH_BYTES + ' 字节。' },
-      note: { type: 'string', description: '一句说明(可省),≤' + MAX_ARTIFACT_NOTE_BYTES + ' 字节。' },
+      path: { type: 'string', description: '文件路径(绝对或相对),≤' + MAX_ARTIFACT_PATH_BYTES + ' 字节。' },
+      note: { type: 'string', description: '说明(可省),≤' + MAX_ARTIFACT_NOTE_BYTES + ' 字节。' },
     },
     required: ['path'],
   },
-  description: '产物清单(写完的文件):给了就整体替换这条子任务的清单,[] = 清空,不传 = 不动;最多 ' + MAX_ARTIFACTS + ' 条。',
+  description: '产物 [{path,note?}]:整体替换,[] 清空,不传不动;最多 ' + MAX_ARTIFACTS + ' 条。',
 }
 
 /** 待决策项的选项(参数侧,第十五轮抽出共用一份:addDecisions 与旧 decisions)。字符串按 label=value 处理。 */
@@ -370,13 +370,13 @@ const OPTIONS_PARAM_SCHEMA = {
         additionalProperties: false,
         properties: {
           label: { type: 'string', description: '按钮文字。' },
-          value: { type: 'string', description: '机器可读值;省略时等于 label。' },
+          value: { type: 'string', description: '选项值;默认=label。' },
         },
         required: ['label'],
       },
     ],
   },
-  description: '选项最多 ' + MAX_OPTIONS + ' 个;页面渲染成按钮,点一下即视为回答。',
+  description: '最多 ' + MAX_OPTIONS + ' 个;字符串或 {label,value}。',
 }
 
 const SUSPEND_VIEW_SCHEMA = {
@@ -2272,43 +2272,23 @@ export function createTaskboard(deps) {
 
   const upsertTool = {
     name: TOOL_UPSERT,
-    description: '维护「任务」页看板(会话视图顶部第四个标签页;与协调者的 task_board 待办板无关,别混用)。'
-      + '同一件事就是同一条任务:先 taskboard_list,有同一条就带 id 更新;不带 id 时按标题命中同一条。'
-      + '改标题必须带 id:不带 id 且标题对不上任何任务(或与已有任务几乎同名)会被拒并给出该带的 id,不会静默新建重复任务。'
-      + '参数有错会一次列全(不用改一个试一次)。'
-      + '调用时机:①新事 → 给 title 与 addSubtasks:[{line}];②子任务变了 → 带 id,updateSubtasks:[{id, status}];'
-      + '③要用户拍板 → addDecisions:[{title, description?, subtaskId 或 subtaskRef, options}],同一次调用里新建的子任务写 ref,决策项用 subtaskRef 指回,不必先 list 回读;'
-      + 'description 写"为什么需要他决定 + 背景/影响"(用户只看卡片,不翻会话正文;省略也行);④收尾 → 带 id,status:"done"。'
-      + '状态只有 doing 进行中 / suspended 挂起 / done 完成,由你设置;用户可以在页面点「归档」(置 done,带未完成项时确认后可越过闸门),但不能改回 doing 或任选状态。'
-      + '挂起必须给理由(否则被拒):suspend:{kind:"decision", decisionId} 指一条还没答的待决策项,'
-      + '或 suspend:{kind:"infeasible", reason} 写为什么做不下去;子任务挂起时 suspend 写在那个子任务对象里。'
-      + '闸门:子任务置 done 时它身上不能有未答项;任务置 done 时要求所有子任务都 done、所有决策项都已答,否则被拒并回清单。'
-      + '挂起理由已失效(它指的决策项已答或已作废)的子任务不算"没完成":收尾时直接按完成算,其余写入放回进行中;'
-      + '理由还挂着一条未答项的、或 kind:"infeasible" 的挂起,照旧拦住。'
-      + '写完文件就把路径登记进这条子任务的 artifacts:[{path, note}](最多 ' + MAX_ARTIFACTS + ' 条;给了就整体替换,[] 清空);收口时产物可以为空。'
-      + '还有「等模型」的 doing 条目、且该条目名下没有仍在跑的子代理、你这一轮已经停下时,会收到一条收口提醒;'
-      + '为任务派子代理时,在 subagent 调用里传 taskId(任务 id,不是子任务 id),该任务的提醒就会等这些子代理都停下;不传就不压任何任务。'
-      + '原生 send_message 续跑老代理(或让旧代理改做别的任务)时,label 仍是首次创建时的旧 [taskId=…]:派活前先用 taskboard_assign_agents 把该代理指派到这次真正要做的任务;名单里的代理在 running 时该任务不催,停下后若仍 doing 且等模型会恢复提醒。同一代理同一时刻只挂正在做的那件事,完成/改派后解绑(mode:"remove")或用 mode:"set" 整体替换。'
-      + '提醒会一直推到你走完三条出口之一(挂待决策项交回用户/改挂起/标完成);都卡在等用户或全挂起/完成时不来(别停在 doing)。'
-      + '任务额度只计未完成任务(进行中 / 挂起,上限 ' + MAX_TASKS + ' 条):已完成 / 已归档(done)是历史,不占额度、不挡新增,可用 taskboard_list 的 history / all 查;未完成任务满额时新增或退回活跃会被拒并说明原因。'
-      + '被上限挡下的条目,回执与提醒会写明「另有 N 条未显示」。'
-      + '回执只报**本次实际变动**的子任务 / 待决策项(带 id 与完整选项),任务级只给一行摘要(标题 / 状态 / 子任务完成数 / 未决数),末尾一行看板合计;'
-      + '没有实际变动(幂等重放)时明说「没有实际变更」。新建任务仍给完整结构;要某条任务的全量明细用 taskboard_list(taskId)。'
-      + '用户也能在页面上挂起(理由必填),被用户挂起的条目不要自己改回进行中。'
-      + '待决策项只能由用户在页面上作答:你只写 title / options / description / subtaskId,不要写 status / conclusion;'
-      + '只有一种例外:某项已作废/过时(选项不再适用)时,用 dismissDecisions:[{id, reason}] 把它标为完成 —— '
-      + '这会记成「模型作废」(settledBy:"model"),不算替用户作答;未答项仍然阻塞子任务 done。'
-      + '旧写法(仍完全可用,看到回执提示再改):subtasks / decisions 两个键按老规则收 —— '
-      + 'subtasks 按有没有 id 自动判断建还是改;decisions:[{text, subtaskId, options, detail?}] 新建、{id, text, options} 改已有项、{id, dismiss:{reason}} 标作废。',
+    description: '维护当前会话「任务」页看板(不是协调者的 task_board)。'
+      + '同一件事用同一条任务:先 taskboard_list;更新或改标题必须带 id,且 id 放参数最后(放最前会只传 id、被当幂等重放而修改不生效);不带 id 只新建或按 title 匹配已有任务。'
+      + '- 新建:taskboard_upsert({title:"修登录", addSubtasks:[{line:"复现", ref:"s1"}], addDecisions:[{title:"用哪个方案?", description:"背景与影响", subtaskRef:"s1", options:["A","B"]}]})。'
+      + '- 更新:只写要改的键,id 最后;updateSubtasks:[{id,status}]。status 仅 doing / suspended / done。产物 artifacts:[{path,note?}](整体替换,[] 清空;收口可空)。'
+      + '- 待决策:addDecisions 每项是对象,title、description 均为字符串(整项不能写成字符串);用 subtaskId 挂已有子任务,或用 subtaskRef 指回同次调用的 ref(仅本次有效)。待决策项只能由用户在「任务」页作答:不要写 status / conclusion;仅已过时/作废的未答项可用 dismissDecisions:[{id, reason}] 标作废(不算用户作答,其余未答项仍拦完成)。'
+      + '- 挂起必须给理由:suspend:{kind:"decision", decisionId}(未答待决策项)或 {kind:"infeasible", reason}(不可行原因);任务或子任务均可,子任务写在子任务对象内;无理由被拒。'
+      + '- 完成闸门:子任务须无未答项才能 done;任务须子任务全 done 且决策项全定。挂起理由已失效(所指决策已答或已作废)按完成算,其余写入时放回进行中;仍指未答项或 infeasible 仍拦。用户可在页面「归档」越过,模型不可。'
+      + '- 代理指派用 taskboard_assign_agents;用户挂起的条目不要自行改回进行中。',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        title: { type: 'string', description: '任务标题,一句话说清要做什么(≤100 字)。新建时必填;不带 id 时用它找同一条任务。' },
+        title: { type: 'string', description: '任务标题(≤100 字);新建必填,不带 id 时用于匹配已有任务。' },
         status: {
           type: 'string',
           enum: TASK_STATUSES,
-          description: 'doing 进行中 / suspended 挂起 / done 完成(旧档位 todo / blocked / shelved 已取消)。置 suspended 时必须同时给 suspend。',
+          description: 'doing 进行中 / suspended 挂起 / done 完成;仅这三档。置 suspended 须同时给 suspend。',
         },
         suspend: SUSPEND_PARAM_SCHEMA,
         addSubtasks: {
@@ -2320,17 +2300,17 @@ export function createTaskboard(deps) {
                 type: 'object',
                 additionalProperties: false,
                 properties: {
-                  line: { type: 'string', description: '一句话解释:这条子任务是什么(必填)。' },
-                  status: { type: 'string', enum: SUBTASK_STATUSES, description: 'doing / suspended / done;新建时默认 doing。置 suspended 时必须同时给 suspend。' },
+                  line: { type: 'string', description: '子任务内容(必填)。' },
+                  status: { type: 'string', enum: SUBTASK_STATUSES, description: 'doing / suspended / done;新建时默认 doing;置 suspended 须同时给 suspend。' },
                   suspend: SUSPEND_PARAM_SCHEMA,
                   artifacts: ARTIFACTS_PARAM_SCHEMA,
-                  ref: { type: 'string', description: '本次调用内的临时引用名(如 "s1"):给 addDecisions 的 subtaskRef 指回,省一次 list 回读;不落记录。' },
+                  ref: { type: 'string', description: '同次调用的临时引用名(如 "s1"),供 subtaskRef 指回;不落盘。' },
                 },
                 required: ['line'],
               },
             ],
           },
-          description: '新建子任务(每项必须带 line):字符串 = 一句话的新子任务;按 line 命中已有子任务时不重复建(只认 trim 后完全相等:差一个字就静默新建一条,要改已有那条请用 updateSubtasks + id)。最多 ' + MAX_SUBTASKS + ' 条。',
+          description: '新建子任务(每项必须有 line):字符串或对象;对象的 ref 供同次调用的 subtaskRef 指回。最多 ' + MAX_SUBTASKS + ' 条。',
         },
         updateSubtasks: {
           type: 'array',
@@ -2338,16 +2318,16 @@ export function createTaskboard(deps) {
             type: 'object',
             additionalProperties: false,
             properties: {
-              id: { type: 'string', description: '已有子任务的 id(必填),形如 s-1-9027:写在 taskboard_list 与 taskboard_upsert 回执的子任务行尾,即那里的 [id: …]。' },
-              line: { type: 'string', description: '改一句话解释(可选)。' },
-              status: { type: 'string', enum: SUBTASK_STATUSES, description: '改成 doing / suspended / done;置 suspended 时必须同时给 suspend。' },
+              id: { type: 'string', description: '已有子任务 id(必填),如 s-1-9027,见 list/upsert 的 [id: …]。' },
+              line: { type: 'string', description: '改子任务内容(可选)。' },
+              status: { type: 'string', enum: SUBTASK_STATUSES, description: '改成 doing / suspended / done;置 suspended 须同时给 suspend。' },
               suspend: SUSPEND_PARAM_SCHEMA,
               artifacts: ARTIFACTS_PARAM_SCHEMA,
-              ref: { type: 'string', description: '可选临时引用名(同 addSubtasks 的 ref),给同一次调用的 addDecisions.subtaskRef 指回这条已有子任务。' },
+              ref: { type: 'string', description: '同次调用的临时引用名,供 subtaskRef 指回。' },
             },
             required: ['id'],
           },
-          description: '改已有子任务(每项必须带 id):只写要改的键,{id, status:"done"} 就够了;最多 ' + MAX_SUBTASKS + ' 条。',
+          description: '改已有子任务(每项必须有 id):只写要改的键,如 {id,status:"done"};最多 ' + MAX_SUBTASKS + ' 条。',
         },
         addDecisions: {
           type: 'array',
@@ -2355,20 +2335,19 @@ export function createTaskboard(deps) {
             type: 'object',
             additionalProperties: false,
             properties: {
-              title: { type: 'string', description: '要用户拍板的那一句话(问题本身)。' },
+              title: { type: 'string', description: '要用户拍板的问题(必填,字符串)。' },
               description: {
                 type: 'string',
-                description: '背景说明(可选,≤' + MAX_DECISION_DETAIL_BYTES + ' 字节):为什么要他做这个决定、背景/影响是什么;'
-                  + '写成用户不用翻正文就能判断的两三句。省略 = 不显示背景。',
+                description: '背景说明(可省,≤' + MAX_DECISION_DETAIL_BYTES + ' 字节):为什么需要用户决定、背景与影响。'
+                  + '用户不必翻会话正文。',
               },
-              subtaskId: { type: 'string', description: '挂在哪个子任务上(已有子任务的 id);与 subtaskRef 二选一。' },
-              subtaskRef: { type: 'string', description: '与 subtaskId 二选一:指向同一次调用里 addSubtasks / updateSubtasks 写的 ref(新建子任务时用)。' },
+              subtaskId: { type: 'string', description: '已有子任务 id;与 subtaskRef 二选一。' },
+              subtaskRef: { type: 'string', description: '同次调用中带 ref 的子任务;与 subtaskId 二选一,仅本次有效。' },
               options: OPTIONS_PARAM_SCHEMA,
             },
             required: ['title'],
           },
-          description: '新建待决策项:title 是问题、description 是背景;挂到子任务用 subtaskId 或 subtaskRef。'
-            + '不能写 status / conclusion(作答只在页面);最多 ' + MAX_DECISIONS + ' 条。',
+          description: '新建待决策项:每项是对象,title、description 为字符串(整项不能写成字符串);用 subtaskId 或 subtaskRef 挂到子任务。不要写 status / conclusion;最多 ' + MAX_DECISIONS + ' 条。',
         },
         dismissDecisions: {
           type: 'array',
@@ -2376,12 +2355,12 @@ export function createTaskboard(deps) {
             type: 'object',
             additionalProperties: false,
             properties: {
-              id: { type: 'string', description: '要标作废的那条待决策项的 id。' },
-              reason: { type: 'string', description: '为什么这项已作废/过时(必填,会写进 conclusion),例:选项里的第三页已取消。' },
+              id: { type: 'string', description: '待作废项 id。' },
+              reason: { type: 'string', description: '作废原因(必填)。' },
             },
             required: ['id', 'reason'],
           },
-          description: '把已作废/过时的未答项标为完成(settledBy:"model",不是替用户作答);未答闸门照旧拦。最多 ' + MAX_DECISIONS + ' 条。',
+          description: '把过时未答项标作废(记模型作废,非用户作答);其余未答项仍拦完成。最多 ' + MAX_DECISIONS + ' 条。',
         },
         subtasks: {
           type: 'array',
@@ -2392,18 +2371,17 @@ export function createTaskboard(deps) {
                 type: 'object',
                 additionalProperties: false,
                 properties: {
-                  id: { type: 'string', description: '已有子任务的 id(改状态/改一句话);省略则按 line 匹配或新建。' },
-                  line: { type: 'string', description: '一句话解释:这条子任务是什么(新建时必填)。' },
-                  status: { type: 'string', enum: SUBTASK_STATUSES, description: 'doing / suspended / done;新建时默认 doing。置 suspended 时必须同时给 suspend。' },
+                  id: { type: 'string', description: '已有子任务 id;旧键字段。' },
+                  line: { type: 'string', description: '子任务内容;旧键字段。' },
+                  status: { type: 'string', enum: SUBTASK_STATUSES, description: 'doing / suspended / done;新建时默认 doing;置 suspended 须同时给 suspend。' },
                   suspend: SUSPEND_PARAM_SCHEMA,
                   artifacts: ARTIFACTS_PARAM_SCHEMA,
-                  ref: { type: 'string', description: '可选临时引用名(同 addSubtasks 的 ref)。' },
+                  ref: { type: 'string', description: '同次调用的临时引用名;旧键字段。' },
                 },
               },
             ],
           },
-          description: '【旧写法,将弃用】建与改混在一个键里:字符串 = 新建一条进行中的;对象带 id 就改、不带 id 按 line 新建或匹配(只认 trim 后完全相等,不相等会静默新建一条)。'
-            + '建议改用 addSubtasks / updateSubtasks(两者可同时出现在一次调用里);最多 ' + MAX_SUBTASKS + ' 条。',
+          description: '【旧键已弃用】仍兼容;请改用 addSubtasks / updateSubtasks。',
         },
         decisions: {
           type: 'array',
@@ -2414,21 +2392,21 @@ export function createTaskboard(deps) {
                 type: 'object',
                 additionalProperties: false,
                 properties: {
-                  id: { type: 'string', description: '已有待决策项的 id(只改文本/选项/背景;标作废时必填)。' },
-                  text: { type: 'string', description: '要用户拍板的那一句话(问题本身;也可写 title)。' },
+                  id: { type: 'string', description: '已有待决策项 id;旧键字段。' },
+                  text: { type: 'string', description: '要用户拍板的问题;旧键字段。' },
                   detail: {
                     type: 'string',
-                    description: '背景说明(可选,≤' + MAX_DECISION_DETAIL_BYTES + ' 字节):为什么要他做这个决定、背景/影响是什么;'
-                      + '写成用户不用翻正文就能判断的两三句。省略 = 不显示背景;给空串 = 清空已有背景。',
+                    description: '背景说明(旧键,可省,≤' + MAX_DECISION_DETAIL_BYTES + ' 字节):为什么需要用户决定、背景与影响。'
+                      + '空串清空。',
                   },
-                  subtaskId: { type: 'string', description: '挂在哪个子任务上:新建项必填,填已有子任务 id(形如 s-1-9027,见回执子任务行尾的 [id: …]);subtaskRef 只在同一次调用内有效,跨调用只能给这个 id。' },
-                  subtaskRef: { type: 'string', description: '可选:指向同一次调用里子任务的 ref(代替 subtaskId,不用先 list)。' },
+                  subtaskId: { type: 'string', description: '挂载的已有子任务 id;旧键字段。' },
+                  subtaskRef: { type: 'string', description: '同次调用子任务的 ref;旧键字段。' },
                   dismiss: {
                     type: 'object',
                     additionalProperties: false,
-                    description: '把这条已有待决策项标为完成(仅用于选项已不适用/已过时);只带 id + dismiss,不要同时写 text / options / subtaskId;不算替用户作答。',
+                    description: '旧键作废写法;新调用改用 dismissDecisions。',
                     properties: {
-                      reason: { type: 'string', description: '为什么这项已作废/过时(必填,会写进 conclusion),例:选项里的第三页已取消。' },
+                      reason: { type: 'string', description: '作废原因(必填)。' },
                     },
                     required: ['reason'],
                   },
@@ -2437,12 +2415,9 @@ export function createTaskboard(deps) {
               },
             ],
           },
-          description: '【旧写法,将弃用】要用户拍板的问题:新建项必须带 subtaskId(或同一次调用的 subtaskRef);不能写 status / conclusion。'
-            + '每项可带 detail 写背景(为什么需要他决定、背景/影响;省略也行)。'
-            + '已有某项已作废/过时时用 {id, dismiss:{reason}} 标为完成(settledBy:"model",不是替用户作答);最多 ' + MAX_DECISIONS + ' 条。'
-            + '本键继续支持 {text, subtaskId, options, detail?} 这套写法;建议改用 addDecisions / dismissDecisions。',
+          description: '【旧键已弃用】仍兼容;请改用 addDecisions / dismissDecisions。',
         },
-        id: { type: 'string', description: '已有任务的 id(精确更新;放在参数列表最后);省略则按 title 匹配同一条任务,匹配不到才新建。' },
+        id: { type: 'string', description: '已有任务 id(形如 t-1-9027);更新时放参数列表最后(见工具说明)。省略则按 title 匹配或新建。' },
       },
       required: [],
     },
@@ -2496,17 +2471,9 @@ export function createTaskboard(deps) {
 
   const listTool = {
     name: TOOL_LIST,
-    description: '读当前会话的「任务」看板。默认每条任务只给一行摘要(标题、状态、子任务完成数如 3/6、未决数、产物数),省上下文;'
-      + '要子任务明细 / 决策项 / 产物 / 用户原文,加 verbose:true,或给 taskId 只读那一条(默认全量明细;再加 verbose:false 只要一行摘要 + 未决项)。'
-      + '默认只返回活跃任务(doing 进行中 / suspended 挂起),已完成的(done)整条不出现;'
-      + '查已完成的用 scope:"history"(新的在前,默认 20 条,limit 最大 ' + MAX_LIST_LIMIT + '),scope:"all" 全要。'
-      + '任务额度只计未完成任务(上限 ' + MAX_TASKS + ' 条),已完成 / 已归档(done)不占额度,历史条数不受该额度限制。'
-      + '给了 taskId 就只读那一条:无视 scope,已完成的任务也照样返回。'
-      + '子任务行按显示顺序给出(待回答 → 进行中 → 挂起 → 完成,同组内新的在上);数组本身仍是创建序,下标不要拿来当顺序用。'
-      + '子任务行尾的待决策项同样按显示顺序:未定(← 卡住)排在已定(← 已定)上面,组内仍是创建序。'
-      + '子任务行尾的 [id: s-1-9027] 就是 subtaskId 要填的值(跨调用只能用它,subtaskRef 只在同一次调用内有效);决策项行尾的 [id: d-…] 是 decisionId。'
-      + '任务行尾出现「指派代理:…」= 主会话为这条任务登记的在跑归属(taskboard_assign_agents);它与旧 label 关联取并集,不影响任务状态与子任务。'
-      + '什么时候调用:需要核对还剩什么没定、找回一条旧任务、或要拿 taskId / subtaskId / decisionId 时;不要每轮调。',
+    description: '读当前会话「任务」看板。默认只返回活跃任务(doing 进行中 / suspended 挂起),每条一行摘要(标题、状态、完成子任务数、未决数、产物数);要明细加 verbose:true。查已完成用 scope:"history"(新的在前),scope:"all" 查全部。'
+      + '给 taskId 只读那一条:无视 scope,done 也返回;默认全量明细,verbose:false 只要一行摘要 + 未决项(含选项与 id)。子任务行尾 [id: s-…] 即 subtaskId,决策项 [id: d-…] 即 decisionId;跨调用只能用 id,subtaskRef 仅同次调用有效。行按显示顺序给出,数组本身是创建序,别用下标当顺序。'
+      + '核对未决事项、找回旧任务或取 taskId / subtaskId / decisionId 时调用;不要每轮调。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -2514,14 +2481,14 @@ export function createTaskboard(deps) {
         scope: {
           type: 'string',
           enum: LIST_SCOPES,
-          description: '可选:active(默认,只进行中 / 挂起)/ history(只已完成,新的在前)/ all(全部,按创建序)。给 taskId 时本参数无效。',
+          description: 'active(默认)只进行中 / 挂起;history 只已完成,新的在前;all 全部,按创建序。给 taskId 时无效。',
         },
         limit: {
           type: 'integer',
-          description: '可选:最多列几条,默认 ' + DEFAULT_LIST_LIMIT + ',上限 ' + MAX_LIST_LIMIT + '(超出报错)。给 taskId 时无效。',
+          description: '最多列几条;默认 ' + DEFAULT_LIST_LIMIT + ',上限 ' + MAX_LIST_LIMIT + '(超出报错)。给 taskId 时无效。',
         },
-        taskId: { type: 'string', description: '可选:只读这一条任务(精确 id,来自回执或上一次 list);无视 scope,done 也返回。省略就按 scope 返回。' },
-        verbose: { type: 'boolean', description: '可选:true 才给逐条明细(子任务 / 决策项 / 产物 / 正文);默认每条任务只给一行摘要。给 taskId 时:省略或 true = 全量明细,false = 只给一行摘要 + 未决项(带选项与 id)。' },
+        taskId: { type: 'string', description: '只读这一条任务(精确 id);无视 scope,done 也返回。' },
+        verbose: { type: 'boolean', description: '默认每任务只给一行摘要;true 才给逐条明细(子任务/决策项/产物/正文)。给 taskId 时:省略或 true = 全量明细,false = 摘要 + 未决项(含选项与 id)。' },
       },
       required: [],
     },
@@ -2590,21 +2557,17 @@ export function createTaskboard(deps) {
    */
   const assignTool = {
     name: TOOL_ASSIGN,
-    description: '给任务条目保存「指派代理」名单(随任务记录持久保存,重启 / 投影重建后仍在)。'
-      + '提醒判定:名单里任一代理当前在 running(名字与 list_agents 里显示的完全相同),该任务就算有人在做,不会被收口提醒催;代理停下后若任务仍 doing 且等模型,恢复提醒。'
-      + '它与 subagent 调用里传 taskId 写进 label 的旧关联取并集,不替换旧逻辑。'
-      + '怎么用:①启动或续跑任何子代理去做某任务之前(包括用 send_message 唤醒老代理、或让旧代理改做新任务),先调用本工具把它指派到对应任务;②同一代理同一时刻只应指派给正在做的那件事;③代理完成、被改派或不再需要它压住提醒时,及时解绑 —— 整体换人 / 清空用默认 mode:"set" + agents(清空传 []),只追加用 mode:"add",只摘掉某个代理用 mode:"remove"。'
-      + '这是显式登记:忘了绑定仍会被照常催;忘了解绑会在该代理再次 running 时错误压住任务;一个代理同时留在多个条目的名单里且 running 时这些条目都会被压住(分不清它此刻在做哪件),所以换任务务必先从旧条目摘掉。'
-      + '只登记归属:不启动、不唤醒、不中断任何代理,也不改任务状态 / 子任务。只对主会话开放,子代理不能调用。'
-      + '名字照抄 list_agents 里显示的原样小写名(如 helper-1;嵌套写 a/b;历史上无名的代理显示的是 Session id),不要填 lead、不要自己造别名;最多 ' + MAX_ASSIGNED_AGENTS + ' 个,每个 ≤' + MAX_ASSIGNED_AGENT_NAME_CHARS + ' 字符。'
-      + '参数:{taskId:任务 id(必填,形如 t-1-9027,不是子任务 id), agents:[代理名…], mode?: "set"(默认,整体替换;[] 清空)| "add"(追加)| "remove"(移除)}。回执给更新后的完整名单。',
+    description: '在任务上保存「指派代理」名单:只登记归属,只对主会话开放;不启动、不唤醒、不中断代理,不改任务状态或子任务。'
+      + '启动或续跑子代理做某任务前(尤其用 send_message 唤醒老代理、或让旧代理改做新任务)调用本工具绑定本次任务。同一代理同一时刻只指派给正在做的那件事;完成或改派后及时解绑:默认 mode:"set" 整体替换,agents:[] 清空;mode:"add" 追加,mode:"remove" 移除。只读当前名单可用 taskboard_list,或 mode:"add" 且 agents:[](不改名单)。'
+      + '名单里任一代理 running(名字与 list_agents 显示完全一致)时该任务不催收口;全停后若仍 doing 且等模型,恢复提醒。名字规则及上限见参数。'
+      + '已知局限:显式登记,忘了绑定仍会照常催;忘了解绑,该代理再次 running 时会误压任务;一个代理同时留在多个条目的名单里且 running 时这些条目都会被压住,所以换任务务必先从旧条目摘掉。',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        taskId: { type: 'string', description: '任务 id(必填),形如 t-1-9027,来自 taskboard_list 或回执;不是子任务 id。' },
-        agents: { type: 'array', items: { type: 'string' }, description: '代理名列表(照抄 list_agents 里显示的名字,如 helper-1 或 a/b;历史上无名的填 Session id)。set: 目标名单,[] = 清空;add: 要追加的名字;remove: 要移除的名字。最多 ' + MAX_ASSIGNED_AGENTS + ' 个,每个 ≤' + MAX_ASSIGNED_AGENT_NAME_CHARS + ' 字符;不含 lead。' },
-        mode: { type: 'string', enum: AGENT_ASSIGN_MODES, description: '可选:set(默认)= 整体替换为 agents;add = 在当前名单上追加;remove = 从名单移除。' },
+        taskId: { type: 'string', description: '任务 id(形如 t-1-9027,不是子任务 id),来自 taskboard_list 或回执。' },
+        agents: { type: 'array', items: { type: 'string' }, description: '代理名列表,照抄 list_agents 显示原样(如 helper-1 或 a/b;历史无名填 Session id);不含 lead。set: 目标名单,[] 清空;add/remove: 要增删的名字。最多 ' + MAX_ASSIGNED_AGENTS + ' 个,每个 ≤' + MAX_ASSIGNED_AGENT_NAME_CHARS + ' 字符。' },
+        mode: { type: 'string', enum: AGENT_ASSIGN_MODES, description: 'set(默认)=整体替换为 agents;add=追加;remove=移除。' },
       },
       required: ['taskId', 'agents'],
     },

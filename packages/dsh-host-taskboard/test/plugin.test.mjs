@@ -679,24 +679,55 @@ test('工具注册:写/改、读、指派代理三个工具;第四轮的 taskboa
   }
 })
 
-test('工具 description:写明三档、子任务、决策挂子任务、模型不能代答', async () => {
+test('工具 description:标明用途、全部写入键、id 尾置与决策/完成边界', async () => {
   const { plugin } = await setup()
-  const text = toolOf(plugin, TOOL_UPSERT).description
-  assert.match(text, /doing 进行中 \/ suspended 挂起 \/ done 完成/)
-  assert.match(text, /subtasks/)
-  // 第十三轮:decisions 元素多了可选的 detail(背景说明);写法串要带上它,别只写 text/options
-  assert.match(text, /decisions:\[\{text, subtaskId, options, detail\?\}\]/)
-  assert.match(text, /为什么需要他决定 \+ 背景\/影响/)
-  assert.match(text, /待决策项只能由用户在页面上作答/)
-  assert.match(text, /不要写 status \/ conclusion/)
+  const upsert = toolOf(plugin, TOOL_UPSERT)
+  const text = upsert.description
+  assert.match(text, /维护当前会话「任务」页看板/)
   assert.match(text, /task_board/)
+  for (const action of ['新建', '更新', '待决策', '挂起', '完成闸门']) assert.ok(text.includes(action), '缺动作:' + action)
+  // 只教一套主路径,但正确调用要用的字段名必须全在。
+  for (const key of ['title', 'id', 'addSubtasks', 'ref', 'addDecisions', 'subtaskId', 'subtaskRef', 'options', 'updateSubtasks', 'dismissDecisions', 'suspend', 'artifacts']) {
+    assert.ok(text.includes(key), '缺字段名:' + key)
+  }
+  assert.match(text, /doing \/ suspended \/ done/)
+  assert.match(upsert.parameters.properties.status.description, /doing 进行中 \/ suspended 挂起 \/ done 完成/)
+  assert.match(text, /更新或改标题必须带 id/)
+  assert.match(text, /id 放参数最后/)
+  assert.match(text, /放最前会只传 id、被当幂等重放/)
+  // 新决策项是对象,title/description 的类型是字符串;模型不能写作答字段。
+  assert.match(text, /title、description 均为字符串/)
+  assert.match(text, /整项不能写成字符串/)
+  assert.match(text, /待决策项只能由用户在「任务」页作答/)
+  assert.match(text, /不要写 status \/ conclusion/)
+  assert.match(text, /dismissDecisions:\[\{id, reason\}\]/)
+  assert.match(text, /不算用户作答/)
+  assert.match(text, /仍拦完成/)
+  assert.match(text, /挂起必须给理由/)
+  assert.match(text, /无理由被拒/)
+  assert.match(text, /挂起理由已失效/)
+  assert.match(text, /按完成算/)
+  assert.match(text, /放回进行中/)
+  assert.match(text, /子任务须无未答项/)
+  assert.match(text, /任务须子任务全 done 且决策项全定/)
+  assert.match(text, /taskboard_assign_agents/)
+  // 旧键兼容留在 schema;主描述不再教旧格式,旧键参数只留弃用标记。
+  assert.equal(text.includes('旧写法(仍完全可用'), false)
+  assert.equal(text.includes('decisions:[{text'), false)
+  assert.match(upsert.parameters.properties.subtasks.description, /旧键已弃用/)
+  assert.match(upsert.parameters.properties.decisions.description, /旧键已弃用/)
+  assert.doesNotMatch(upsert.parameters.properties.subtasks.description, /按 id|按 line|字符串 =/)
+  assert.doesNotMatch(upsert.parameters.properties.decisions.description, /新建项必须带|改已有|按 id/)
   const list = toolOf(plugin, TOOL_LIST).description
   assert.match(list, /子任务/)
   assert.match(list, /决策项/)
-  // 第二十二轮:默认精简、怎么取明细,必须写在描述里
+  // 默认精简、怎么取明细、taskId 只读与历史入口都必须可发现
   assert.match(list, /一行摘要/)
   assert.match(list, /verbose:true/)
   assert.match(list, /taskId/)
+  assert.match(list, /无视 scope/)
+  assert.match(list, /scope:"history"/)
+  assert.match(list, /不要每轮调/)
 })
 
 test('路由注册:/api/taskboard/write(GET+POST,buffered)+ /api/taskboard/attachment(GET/HEAD/POST,streaming);op 集合不含 set-status', async () => {
@@ -1776,10 +1807,19 @@ test('收口推送⑧:正文按「谁在等谁」分两组 —— 等模型逐�
   for (const exit of REVIEW_EXITS) assert.equal(text.includes(exit), true, '缺出口:' + exit)
   assert.equal(text.indexOf('① 挂待决策项') < text.indexOf('已到期的条目(逐条列'), true)
   assert.equal(text.includes('① 答完'), false, '出口①不再叫「答完」')
-  assert.equal(text.includes('addDecisions') && text.includes('等用户/等决策') && text.includes('模型不能代填'), true, text)
-  // 旧话术必须消失
+  // 三条出口压缩为一句一步,但用户要求的行为与边界语义必须逐条保留。
+  assert.match(text, /① 挂待决策项[^\n]*addDecisions[^\n]*options[^\n]*等模型[^\n]*等用户\/等决策/)
+  assert.match(text, /等用户在「任务」页作答/)
+  assert.match(text, /决策只能由用户作答,模型不能代填/)
+  assert.match(text, /② 改挂起:必须给理由[^\n]*未答待决策项\(decision\)[^\n]*不可行原因\(infeasible\)/)
+  assert.match(text, /③ 标完成:任务须所有子任务 done 且决策项全定/)
+  assert.match(text, /挂起理由已失效\(所指决策已答或已作废\)[^\n]*按完成算[^\n]*放回进行中/)
+  assert.match(text, /已挂未答项若过时[^\n]*dismissDecisions[^\n]*标作废[^\n]*不算替用户作答/)
+  assert.ok(text.indexOf('① 挂待决策项') < text.indexOf('② 改挂起') && text.indexOf('② 改挂起') < text.indexOf('③ 标完成'), '三条出口顺序')
+  // 旧辩白与冗长 schema 教学必须消失(字段形状由工具 schema 负责)。
   assert.equal(text.includes('每一轮'), false, '不能再写"每一轮都会提醒"')
-  assert.match(text, /这就是停工方式|这不是定时催办/)
+  assert.equal(text.includes('这就是停工方式') || text.includes('这不是定时催办'), false, '不再附催办辩白')
+  assert.equal(/suspend:\{|subtaskId|\{id, reason\}/.test(text), false, '提醒不重讲完整 schema')
 })
 
 test('收口推送⑨:摘要与 source 形状(前端折叠行要能分辨这是自动提醒)', async () => {
@@ -1883,7 +1923,7 @@ test('条件 c 的分组口径:due 只装 model 条目,waiting 只做汇总;revi
   const agent = pushAgent(session)
   const result = await push(plugin, session, agent)
   const text = result.message.content[0].text
-  assert.equal(text.includes('已到期的条目(逐条列,需要你推进):'), true)
+  assert.equal(text.includes('已到期的条目(逐条列):'), true)
   assert.equal(text.includes('等用户的(只汇总):2 处'), true)
   assert.equal(text.includes('「放哪一页?」'), false, '不催模型去答')
 })
@@ -1900,7 +1940,7 @@ test('提醒人称(第十四轮):指用户一律第三人称"用户",不再有�
   assert.equal(text.includes('等用户的(只汇总):' + waiting + ' 处'), true, text)
   assert.equal(text.includes('等你'), false, '不再用第二人称指用户')
   assert.equal(text.includes('不催你'), false, '口语补充已去掉')
-  assert.equal(text.includes('已到期的条目(逐条列,需要你推进):'), true, '这里的"你"指模型,保持不变')
+  assert.equal(text.includes('你已停下') && text.includes('现在就选一个出口'), true, '这里的"你"指模型,保持不变')
   const summary = result.message.source.summary
   assert.equal(summary.includes('处等你拍板'), false, '摘要同样不用「等你」')
   assert.equal(summary.includes('处等用户拍板'), true, summary)
@@ -3851,7 +3891,7 @@ test('第十五轮⑥弃用提示:用旧键第一次追加一句,同会话不再
   assert.equal(fresh.summary.includes(LEGACY_HINT_TEXT), true)
 })
 
-test('第十五轮⑦参数表:新键在前、id 在最后、旧键标注将弃用、required 与真实用法一致', async () => {
+test('第十五轮⑦参数表:新键在前、id 在最后、旧键只标已弃用、required 与真实用法一致', async () => {
   const { plugin } = await setup()
   const params = toolOf(plugin, TOOL_UPSERT).parameters
   const keys = Object.keys(params.properties)
@@ -3863,11 +3903,25 @@ test('第十五轮⑦参数表:新键在前、id 在最后、旧键标注将弃�
   assert.deepEqual(params.properties.updateSubtasks.items.required, ['id'])
   // 旧 subtasks 不再声明 required:['line'] —— 实际最常用的是 {id, status}(不带 line)
   assert.equal(params.properties.subtasks.items.anyOf[1].required, undefined)
-  // 旧键的描述里写明"旧写法,将弃用",新键的描述里写明 ref 省一次回读
-  assert.match(params.properties.subtasks.description, /旧写法,将弃用/)
-  assert.match(params.properties.decisions.description, /旧写法,将弃用/)
+  // 旧键只留弃用标记,不再教旧格式;新键的临时引用与对象字段类型要写在参数上。
+  assert.match(params.properties.subtasks.description, /旧键已弃用/)
+  assert.match(params.properties.decisions.description, /旧键已弃用/)
+  assert.doesNotMatch(params.properties.subtasks.description, /按 id|按 line|字符串 =/)
+  assert.doesNotMatch(params.properties.decisions.description, /新建项必须带|改已有|按 id/)
   assert.match(params.properties.addSubtasks.items.anyOf[1].properties.ref.description, /subtaskRef/)
   assert.match(params.properties.addDecisions.items.properties.subtaskRef.description, /ref/)
+  assert.match(params.properties.id.description, /放参数列表最后/)
+  assert.match(params.properties.addDecisions.description, /整项不能写成字符串/)
+  assert.equal(params.properties.addDecisions.items.type, 'object')
+  assert.equal(params.properties.addDecisions.items.properties.title.type, 'string')
+  assert.equal(params.properties.addDecisions.items.properties.description.type, 'string')
+  // 2026-12-17:推荐新键 addDecisions.description 的背景说明不能再误标成旧键；旧键 decisions.detail 才保留该标识。
+  const newDetailDesc = params.properties.addDecisions.items.properties.description.description
+  assert.match(newDetailDesc, /^背景说明\(可省,≤/)
+  assert.doesNotMatch(newDetailDesc, /旧键/)
+  assert.match(newDetailDesc, /为什么需要用户决定、背景与影响/)
+  assert.match(newDetailDesc, /用户不必翻会话正文/)
+  assert.match(params.properties.decisions.items.anyOf[1].properties.detail.description, /旧键/)
   // 旧 decisions 也声明 subtaskRef(混用时能过宿主侧的形状校验)
   assert.equal(typeof params.properties.decisions.items.anyOf[1].properties.subtaskRef, 'object')
   // 旧键名单(决定要不要追加弃用提示)与实际保留的旧键一致

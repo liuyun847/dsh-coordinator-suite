@@ -62,7 +62,7 @@
  *
  * 第十四轮(2026-11-16,收口与两处收尾修正):
  *  14. **提醒人称统一**:收口提醒里指用户的地方一律"等用户的 N 处"(原来那句用第二人称指用户,还带口语补充),
- *      指模型的那行"等模型的(逐条列,需要你推进)"保持不变;摘要与 taskboard_list 同步成"等用户"。
+ *      2026-12-17 文案瘦身后,指模型的第二人称保留在开头「你已停下」;旧清单标题「等模型的(逐条列,需要你推进)」仅作历史口径。摘要与 taskboard_list 同步成"等用户"。
  *  15. **挂起理由已失效即按完成算**:子任务的挂起理由(kind:'decision')指的决策项已答/已作废
  *      (或旧数据里已不存在)时,这条挂起不再当"没完成" —— 本次写入要收尾就直接算完成,其余写入放回 doing
  *      并清理由(voidSuspendedSubtasksOf / voidedSuspendReason)。理由还指着未答项的、kind:'infeasible' 的照旧拦住。
@@ -3214,9 +3214,9 @@ export function decisionLine(decision) {
  * 「只能用户作答、模型不能代填」只是边界说明。作废(dismissDecisions)是旧项过时时的补充,放③后。
  */
 export const REVIEW_EXITS = [
-  '① 挂待决策项(交回用户拍板):用 taskboard_upsert 的 addDecisions:[{title, subtaskId, options}] 把一条或多条待决策项挂到卡住的子任务上(任务级条目挂到它名下一条未 done 的子任务),选项要具体;该条目有未答项就从「等模型」转为「等用户/等决策」,不再计入到期条目催你(全在等用户时不再推收口提醒),等用户在「任务」页作答。待决策项只能由用户作答,模型不能代填。',
-  '② 改挂起:必须给理由 —— 一条待决策项(suspend:{kind:"decision", decisionId})或一段不可行原因(suspend:{kind:"infeasible", reason});没有理由会被拒。',
-  '③ 标完成:所有子任务都 done 且决策项全定(有未答项或挂起子任务会被闸门拒;挂起理由已失效——决策已答/已作废——的按完成算)。这条闸门约束的是模型侧:用户能在页面上点「归档」越过它,你不能。已挂出的未答项若选项已不适用/过时,用 dismissDecisions:[{id, reason}] 标作废(记「模型作废」,不算替用户作答;指向它的挂起理由随之失效,被挂起的条目放回进行中)。',
+  '① 挂待决策项(交回用户拍板):用 taskboard_upsert 的 addDecisions 把具体 options 挂到卡住的子任务;条目从「等模型」转为「等用户/等决策」,等用户在「任务」页作答。决策只能由用户作答,模型不能代填。',
+  '② 改挂起:必须给理由——未答待决策项(decision)或不可行原因(infeasible);无理由会被拒。',
+  '③ 标完成:任务须所有子任务 done 且决策项全定。挂起理由已失效(所指决策已答或已作废)的条目:收尾时按完成算,其它写入时放回进行中。已挂未答项若过时,用 dismissDecisions 标作废,不算替用户作答。',
 ]
 
 /**
@@ -3245,16 +3245,13 @@ export function reviewReminderText(due, waiting, board) {
   // 入参 due 已由闸门按条目筛过(只含名下子代理全停或本来就没有子代理的到期条目),
   // 这里只列这些已到期条目,列表里不会出现「还在等子代理」的条目。
   // 数字与条目每次都是现算的,不会发陈旧文本。
-  const lines = ['[任务看板 · 收口提醒] 你这一轮已经结束,下面 ' + total + ' 处「等模型」的进行中已到期'
-    + '(名下没有还在跑的子代理,条目也还没完成)。'
-    + '这不是定时催办:只要它们还没走完三条出口之一、主会话又停下来,这条提醒就会再推一条 —— '
-    + '所以别干耗,现在就选一个出口把它推下去。',
-  '出口(三选一,这就是停工方式):']
+  const lines = ['[任务看板 · 收口提醒] 你已停下;下面 ' + total + ' 处「等模型」的进行中到期'
+    + '(名下没有还在跑的子代理)。别干耗,现在就选一个出口:']
   lines.push(...REVIEW_EXITS)
   if (waitingList.length > 0) {
-    lines.push('等用户的(只汇总):' + waitingList.length + ' 处 —— 用户在「任务」页答完,这些条目会自动进到下面这组。')
+    lines.push('等用户的(只汇总):' + waitingList.length + ' 处——用户作答后自动转入下面这组。')
   }
-  lines.push('已到期的条目(逐条列,需要你推进):')
+  lines.push('已到期的条目(逐条列):')
   let shown = 0
   for (const item of list) {
     for (const entry of Array.isArray(item.doing) ? item.doing : []) {
@@ -4043,7 +4040,7 @@ export function noticeText(changes, board, due, waiting) {
     : '其它待决策项仍只能由用户在页面上作答(交给你的'
       + (delegatedDecisions === 1 ? '那一项' : '那 ' + delegatedDecisions + ' 项') + '你不用等页面)。'
   lines.push(noticeNextStep(list)
-    + '要改看板用 taskboard_upsert,要读任务用 taskboard_list(默认只给活跃任务)。' + decisionsTail)
+    + '改看板用 taskboard_upsert,读看板用 taskboard_list。' + decisionsTail)
   return lines.join('\n')
 }
 
