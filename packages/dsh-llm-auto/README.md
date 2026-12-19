@@ -1,6 +1,8 @@
 # dsh-llm-auto
 
-DSH 插件：把多条模型路由合成 `auto` 与 `auto-fast` 两个复合模型，按顺序回退。版本 0.12.0，MIT 许可证（原始 `LICENSE` 随包保留）。
+DSH 插件：把多条模型路由合成 `auto` 与 `auto-fast` 两个复合模型，一个不可用就按顺序换下一个。版本 0.12.0，MIT 许可证（原始 `LICENSE` 随包保留）。
+
+如果你配置了多个模型服务，希望主力失败或没配凭据时自动换一条，这个包负责选择通道；只接一条 DeepSeek 官方通道也能用。在 dsh-coordinator-suite 中，安装器会把本包作为组合包加入 profile 的 `dsh.profile.bundles`；至少准备一条可用凭据（见下方「默认回退链」），重启 DSH 后就能在模型选择器里选 `Auto` 或 `Auto Fast`。
 
 ## 路由
 
@@ -24,15 +26,17 @@ DSH 插件：把多条模型路由合成 `auto` 与 `auto-fast` 两个复合模�
 ## 配置键（均可选，`routes` 除外）
 
 - `routes`：`{ provider, model, keepThinking?, breakToolLoop? }` 的有序数组；`model` 写 provider 声明的真实 id。
-- `compactWindow`：压缩点（正整数 token，默认 500000），据此外推对外声明的上下文窗口。显式写 `contextWindow` 时以 `compactWindow` 为准。
-- `quota`：订阅额度只读观测，默认开启；`enabled`、`ttlMs`（默认 60000）、`timeoutMs`（默认 8000）、`commandcode.apiKeyEnv`、`opencodeGo.apiKeyEnv` 可调。额度查询失败只影响展示，不影响路由。
-- `ordering`：额度感知排序。`mode: auto`（默认）把有月度重置时刻的订阅排在前面、未知的居中、按量计费靠后；某家因额度耗尽被拒后后台补查并冷却到重置时刻。`manual` 严格按 `routes` 顺序。
-- `retry`：路由内重试策略（与官方 `resolveRetryPolicy` 同形状，只支持 `normal`）。默认启用，`maxRetries: 5`，退避 500→10000ms、jitter 0.1；默认可重试码为 `EMPTY_RESPONSE`、`INVALID_TOOL_ARGUMENTS`、`RATE_LIMIT`、`SERVER`、`TIMEOUT`、`TRANSPORT`（随 DSH 0.3.0-rc.3 官方默认值）。`maxRetries: 0` 或 `retry: false` 关闭重试。
+- `compactWindow`：自动压缩点（正整数，默认 `500000`，单位 token）：希望自动压缩发生在这个 token 数附近，插件据此反推对外声明的上下文窗口。显式写 `contextWindow` 时，以 `compactWindow` 为准。
+- `quota`：订阅额度只读观测（只读取并显示，不修改），默认开启；`enabled`、`ttlMs`（默认 60000）、`timeoutMs`（默认 8000）、`commandcode.apiKeyEnv`、`opencodeGo.apiKeyEnv` 可调。额度查询失败只影响展示，不影响路由。
+- `ordering`：按额度情况决定通道的尝试顺序。`mode: auto`（默认）把有月度重置时刻的订阅排在前面、未知的居中、按量计费靠后；某家因额度耗尽被拒后，后台会补查，并把它冷却（暂时跳过）到重置时刻。`manual` 严格按 `routes` 顺序。
+- `retry`：路由内重试策略，配置形状与官方 `resolveRetryPolicy` 相同，只支持 `normal`。默认启用，`maxRetries: 5`，退避 500→10000ms、`jitter` 0.1；默认可重试码为 `EMPTY_RESPONSE`、`INVALID_TOOL_ARGUMENTS`、`RATE_LIMIT`、`SERVER`、`TIMEOUT`、`TRANSPORT`（随 DSH 0.3.0-rc.3 官方默认值）。设 `maxRetries: 0` 或 `retry: false` 可关闭重试。
 - 坏配置只写 warn 并回落默认值，不会阻止插件加载。
 
 ## 冷却表落盘与降级
 
-开启 `ordering.mode: auto` 时，冷却状态会尽力写进 DSH 的领域存储（域 `llm_auto_cooldown`，表 `cooldowns`），以跨 DSH 重启保留。本包用惰性动态导入解析 `@deepseek-ai/dsh-storage-domain` 与 `zod`：先试裸包名，本地 `link:` 安装解析不到时回退到 DSH 安装目录内 `app.asar` 的同款包。二者仍不可用或领域服务缺席时，自动退回纯内存冷却并写一条 warn，路由功能不受影响。
+开启 `ordering.mode: auto` 时，冷却状态（某条通道因额度耗尽被拒后暂时被跳过的记录）会尽力写进 DSH 的领域存储（域 `llm_auto_cooldown`，表 `cooldowns`），以便跨 DSH 重启保留。领域存储是 DSH 自带的数据保存服务。
+
+本包用惰性动态导入解析 `@deepseek-ai/dsh-storage-domain` 与 `zod`：先试裸包名，本地 `link:` 安装解析不到时，回退到 DSH 安装目录内 `app.asar` 的同款包。二者仍不可用或领域服务缺席时，自动退回纯内存冷却并写一条 warn：路由功能不受影响，只是重启 DSH 后冷却记录会清空。
 
 ## 开发与测试
 
